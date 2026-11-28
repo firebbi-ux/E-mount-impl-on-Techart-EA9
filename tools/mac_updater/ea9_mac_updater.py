@@ -286,7 +286,15 @@ class FlashWorker(QThread):
 
     def run(self):
         try:
+            if not self.image:
+                raise ValueError("firmware image is empty")
             limit = (len(self.image) // 1024) * 1024 + 1024
+            transfer_bytes = limit + REPORT_LEN
+            if APP_BASE + transfer_bytes > APP_SAFE_END:
+                raise ValueError(
+                    "image plus bootloader padding would end at 0x%08x, past the LOG boundary 0x%08x"
+                    % (APP_BASE + transfer_bytes, APP_SAFE_END)
+                )
             with HidBootloader(self.path) as dev:
                 v = dev.check()
                 msg0 = (f"已找到转接环（引导程序记录 {v[0]}.{v[1]}.{v[2]}），正在准备…"
@@ -360,7 +368,8 @@ class RestoreWorker(QThread):
                 except Exception as b_err:
                     logging.warning("Bootloader check bypassed for recovery: %s", b_err)
 
-                log_before = self._read_range(dev, ea9_safety.LOG_BASE, ea9_safety.FLASH_SIZE)
+                # The restore stream is bounded to the app partition. Do not
+                # pre-read TRACE LOG: it is not modified by this operation.
                 self.progress.emit(0, (
                     f"正在从备份中提取原应用固件（SHA-256 {digest[:16]}…）…"
                     if self.zh else
