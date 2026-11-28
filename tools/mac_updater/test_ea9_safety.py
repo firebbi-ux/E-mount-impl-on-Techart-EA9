@@ -182,5 +182,6 @@ class SafetyTests(unittest.TestCase):
                 NoTouch(), b"\x00" * ea9_safety.APP_SIZE, (0, 0, 0)
             )
 
-\nif __name__ == "__main__":
+
+if __name__ == "__main__":
     unittest.main()
