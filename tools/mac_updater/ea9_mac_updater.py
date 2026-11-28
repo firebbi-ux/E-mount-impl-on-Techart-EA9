@@ -551,42 +551,79 @@ class MainWindow(QMainWindow):
         self.device_lbl = QLabel()
         lay.addWidget(self.device_lbl)
 
-        # 两组管理操作置于上方；设备写入作为独立、醒目的主操作。
+        # 两组管理操作采用不同的柔和色系；组内按钮横向、等宽并居中。
         action_row = QHBoxLayout()
-        action_row.setSpacing(16)
+        action_row.setSpacing(18)
 
-        backup_group = QGroupBox()
-        self.lens_group = backup_group
-        backup_actions = QVBoxLayout(backup_group)
-        backup_actions.setContentsMargins(12, 16, 12, 12)
-        backup_actions.setSpacing(9)
+        self.lens_group = QGroupBox()
+        self.lens_group.setObjectName("lensActionGroup")
+        backup_actions = QHBoxLayout(self.lens_group)
+        backup_actions.setContentsMargins(16, 20, 16, 16)
+        backup_actions.setSpacing(12)
+        backup_actions.addStretch(1)
         self.load_lens_btn = QPushButton()
+        self.load_lens_btn.setMinimumHeight(38)
         self.load_lens_btn.clicked.connect(self.on_load_lens_config)
         self.save_lens_btn = QPushButton()
+        self.save_lens_btn.setMinimumHeight(38)
         self.save_lens_btn.clicked.connect(self.on_save_lens_config)
         for button in (self.load_lens_btn, self.save_lens_btn):
-            button.setMinimumHeight(36)
-            button.setMaximumHeight(38)
-            backup_actions.addWidget(button, 0, Qt.AlignLeft)
+            button.setStyleSheet(
+                "QPushButton { background-color: #285d59; color: #e5f5f1; "
+                "border: 1px solid #43877e; border-radius: 8px; "
+                "padding: 8px 14px; font-weight: 600; } "
+                "QPushButton:hover { background-color: #34766e; border-color: #62a99c; } "
+                "QPushButton:pressed { background-color: #204b47; } "
+                "QPushButton:disabled { background-color: #394b49; color: #9eaeaa; "
+                "border-color: #52625f; }"
+            )
+            backup_actions.addWidget(button)
+        backup_actions.addStretch(1)
 
-        device_group = QGroupBox()
-        self.firmware_group = device_group
-        device_actions = QVBoxLayout(device_group)
-        device_actions.setContentsMargins(12, 16, 12, 12)
-        device_actions.setSpacing(9)
+        self.firmware_group = QGroupBox()
+        self.firmware_group.setObjectName("firmwareActionGroup")
+        device_actions = QHBoxLayout(self.firmware_group)
+        device_actions.setContentsMargins(16, 20, 16, 16)
+        device_actions.setSpacing(12)
+        device_actions.addStretch(1)
         self.backup_btn = QPushButton()
         self.backup_btn.setEnabled(False)
+        self.backup_btn.setMinimumHeight(38)
         self.backup_btn.clicked.connect(self.on_backup)
         self.restore_btn = QPushButton()
         self.restore_btn.setEnabled(False)
+        self.restore_btn.setMinimumHeight(38)
         self.restore_btn.clicked.connect(self.on_restore)
         for button in (self.backup_btn, self.restore_btn):
-            button.setMinimumHeight(36)
-            button.setMaximumHeight(38)
-            device_actions.addWidget(button, 0, Qt.AlignLeft)
+            button.setStyleSheet(
+                "QPushButton { background-color: #394f70; color: #e8f0ff; "
+                "border: 1px solid #5879a5; border-radius: 8px; "
+                "padding: 8px 14px; font-weight: 600; } "
+                "QPushButton:hover { background-color: #48658e; border-color: #7899c5; } "
+                "QPushButton:pressed { background-color: #2d405c; } "
+                "QPushButton:disabled { background-color: #414a58; color: #aab4c2; "
+                "border-color: #596372; }"
+            )
+            device_actions.addWidget(button)
+        device_actions.addStretch(1)
 
-        action_row.addWidget(backup_group, 1)
-        action_row.addWidget(device_group, 1)
+        self.lens_group.setStyleSheet(
+            "QGroupBox#lensActionGroup { border: 1px solid #3c6963; "
+            "border-radius: 9px; margin-top: 10px; padding-top: 5px; "
+            "background-color: #293b39; color: #bfe2da; font-weight: 600; } "
+            "QGroupBox#lensActionGroup::title { subcontrol-origin: margin; "
+            "left: 12px; padding: 0 5px; }"
+        )
+        self.firmware_group.setStyleSheet(
+            "QGroupBox#firmwareActionGroup { border: 1px solid #4d6282; "
+            "border-radius: 9px; margin-top: 10px; padding-top: 5px; "
+            "background-color: #2d3542; color: #c8d8f2; font-weight: 600; } "
+            "QGroupBox#firmwareActionGroup::title { subcontrol-origin: margin; "
+            "left: 12px; padding: 0 5px; }"
+        )
+
+        action_row.addWidget(self.lens_group, 1)
+        action_row.addWidget(self.firmware_group, 1)
         lay.addLayout(action_row)
 
         primary_row = QHBoxLayout()
@@ -782,10 +819,15 @@ class MainWindow(QMainWindow):
         self.write_lens_btn.setText(self._t(
             "Write firmware + lens configuration", "写入固件与镜头配置"
         ))
-        # 按文字内容设定按钮宽度，避免按钮被拉伸成整行横条。
-        for button in (self.load_lens_btn, self.save_lens_btn,
-                       self.backup_btn, self.restore_btn):
-            button.setFixedWidth(button.sizeHint().width() + 34)
+        # 组内等宽：以本组最长标签为基准，左右两组独立计算。
+        lens_width = max(self.load_lens_btn.sizeHint().width(),
+                         self.save_lens_btn.sizeHint().width()) + 28
+        firmware_width = max(self.backup_btn.sizeHint().width(),
+                             self.restore_btn.sizeHint().width()) + 28
+        for button in (self.load_lens_btn, self.save_lens_btn):
+            button.setFixedWidth(lens_width)
+        for button in (self.backup_btn, self.restore_btn):
+            button.setFixedWidth(firmware_width)
         self.write_lens_btn.setFixedWidth(self.write_lens_btn.sizeHint().width() + 54)
         self._refresh_status_text()
 
