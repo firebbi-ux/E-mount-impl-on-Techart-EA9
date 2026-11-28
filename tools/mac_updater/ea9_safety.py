@@ -8,9 +8,9 @@ APP_END = 0x16000
 APP_SIZE = APP_END - APP_BASE
 LOG_BASE = APP_END
 REPORT_LEN = 64
-MAGIC = b"\\x95\\x27\\x68\\x18"
-CMD_START = b"\\x01\\x01"
-CMD_CHECK = b"\\x02\\x02"
+MAGIC = b"\x95\x27\x68\x18"
+CMD_START = b"\x01\x01"
+CMD_CHECK = b"\x02\x02"
 APP_SAFE_END = 0x16000
 
 
@@ -66,7 +66,7 @@ def restore_application_payload(data):
 
 def make_sha256_manifest(data):
     import hashlib
-    return hashlib.sha256(data).hexdigest() + "\\n"
+    return hashlib.sha256(data).hexdigest() + "\n"
 
 
 def verify_sha256_manifest(data, manifest_text):
