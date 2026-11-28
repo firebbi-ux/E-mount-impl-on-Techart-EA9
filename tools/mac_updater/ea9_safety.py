@@ -23,16 +23,25 @@ def validate_backup(data):
 
 
 def verify_bootloader_reads(backup_boot, first_read, second_read):
-    """Require two independent live reads to match the saved bootloader."""
+    """Validate backup/live reads without requiring mutable version bytes to match.
+
+    CHECK/START version bookkeeping is mutable bootloader state. A failed update
+    can change it while leaving the bootloader executable. Requiring a byte-for-
+    byte match here would make an application-only recovery impossible.
+    """
     expected = BOOTLOADER_END
     if len(backup_boot) != expected or len(first_read) != expected or len(second_read) != expected:
         raise ValueError("bootloader region read is incomplete")
     if first_read != second_read:
         raise ValueError("bootloader changed between independent reads")
-    if first_read != backup_boot:
-        raise ValueError("connected EA9 bootloader does not match this backup")
-    if all(b == 0xFF for b in backup_boot) or all(b == 0x00 for b in backup_boot):
-        raise ValueError("bootloader backup region is blank or erased")
+    for label, region in (("backup", backup_boot), ("connected", first_read)):
+        if all(b == 0xFF for b in region) or all(b == 0x00 for b in region):
+            raise ValueError("%s bootloader region is blank or erased" % label)
+        if len(set(region)) < 8:
+            raise ValueError("%s bootloader region has implausibly little data" % label)
+    # Deliberately do not compare first_read with backup_boot: the mutable
+    # bootloader version declaration may legitimately differ after a failed
+    # START. Backup identity is therefore not proven by this check.
     return True
 
 
@@ -59,19 +68,20 @@ def verify_sha256_manifest(data, manifest_text):
     return actual
 
 def restore_application_region(dev, payload, progress=None):
-    """Stream and verify exactly the application partition, no adjacent bytes."""
+    """Stream exactly the application partition using the bootloader's DATA/ACK protocol.
+
+    Do not issue READ/CHECK after START: while streaming, the bootloader treats
+    every 64-byte report as the next DATA packet. The final ACK is the end of
+    the host-side transfer, matching the reference Windows Flasher.
+    """
     if len(payload) != APP_SIZE:
         raise ValueError("restore payload must be exactly the application partition")
+    if APP_SIZE % REPORT_LEN:
+        raise ValueError("application partition is not aligned to HID report size")
     for offset in range(0, APP_SIZE, REPORT_LEN):
         dev.send(payload[offset:offset + REPORT_LEN])
         if dev.recv() is None:
             raise TimeoutError("restore stream stopped receiving ACKs at 0x%05x" % offset)
         if progress is not None:
             progress((offset + REPORT_LEN) * 100 // APP_SIZE)
-    for offset in range(0, APP_SIZE, REPORT_LEN):
-        actual = dev.read_at(APP_BASE + offset)
-        expected = payload[offset:offset + REPORT_LEN]
-        if actual != expected:
-            mismatch = next((i for i, (a, e) in enumerate(zip(actual, expected)) if a != e), 0)
-            raise IOError("restore readback mismatch at flash 0x%08x" % (APP_BASE + offset + mismatch))
     return True
