@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - af-s-timing-trace
+      - safety-candidate-worker-tests
   pull_request:
     branches:
       - af-s-timing-trace
