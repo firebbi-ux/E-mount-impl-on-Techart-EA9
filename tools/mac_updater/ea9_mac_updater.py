@@ -286,41 +286,20 @@ class FlashWorker(QThread):
 
     def run(self):
         try:
-            if not self.image:
-                raise ValueError("firmware image is empty")
-            limit = (len(self.image) // 1024) * 1024 + 1024
-            transfer_bytes = limit + REPORT_LEN
-            if APP_BASE + transfer_bytes > APP_SAFE_END:
-                raise ValueError(
-                    "image plus bootloader padding would end at 0x%08x, past the LOG boundary 0x%08x"
-                    % (APP_BASE + transfer_bytes, APP_SAFE_END)
-                )
             with HidBootloader(self.path) as dev:
-                v = dev.check()
+                # The protocol helper owns the complete CHECK/START/DATA/ACK
+                # sequence so it can be exercised without Qt or physical USB.
+                def report_progress(pct):
+                    wmsg = f"正在写入固件… {pct}%" if self.zh else f"Writing firmware... {pct}%"
+                    self.progress.emit(pct, wmsg)
+
+                v = ea9_safety.flash_application_image(
+                    dev, self.image, self.declare_ver, report_progress
+                )
                 msg0 = (f"已找到转接环（引导程序记录 {v[0]}.{v[1]}.{v[2]}），正在准备…"
                         if self.zh else
                         f"Found adapter (bootloader {v[0]}.{v[1]}.{v[2]}). Preparing...")
                 self.progress.emit(0, msg0)
-
-                # START persists the declared version in bootloader state.
-                # Never guess a fallback: refuse to write if the image declaration is invalid.
-                decl = tuple(self.declare_ver)
-                if len(decl) != 3 or any(not isinstance(x, int) or not 0 <= x <= 255 for x in decl) or decl == (0, 0, 0):
-                    raise ValueError(f"Invalid firmware version declaration: {decl!r}")
-                dev.start(decl)
-
-                pos = 0
-                last_pct = -1
-                while pos <= limit:
-                    dev.send(self.image[pos:pos + REPORT_LEN])
-                    pos += REPORT_LEN
-                    if dev.recv() is None:
-                        raise TimeoutError(f"Stopped acking at offset {pos}")
-                    pct = min(100, pos * 100 // limit)
-                    if pct != last_pct:
-                        last_pct = pct
-                        wmsg = f"正在写入固件… {pct}%" if self.zh else f"Writing firmware... {pct}%"
-                        self.progress.emit(pct, wmsg)
 
             ok_msg = ("固件写入成功！现在请拔下 USB 线。"
                       if self.zh else
@@ -377,17 +356,12 @@ class RestoreWorker(QThread):
                     f"Restoring original application from backup (SHA-256 {digest[:16]}…)..."
                 ))
 
-                # START persists the declared version. Never guess a fallback.
-                restore_ver = tuple(self.declare_ver)
-                if len(restore_ver) != 3 or any(not isinstance(x, int) or not 0 <= x <= 255 for x in restore_ver) or restore_ver == (0, 0, 0):
-                    raise ValueError(f"Invalid restore version declaration: {restore_ver!r}")
-                dev.start(restore_ver)
                 self.progress.emit(0, (
                     "正在恢复原应用区（逐包等待 ACK）…"
                     if self.zh else "Restoring original application (waiting for each DATA ACK)..."
                 ))
-                ea9_safety.restore_application_region(
-                    dev, payload,
+                ea9_safety.start_and_restore_application_region(
+                    dev, payload, self.declare_ver,
                     lambda pct: self.progress.emit(pct, (
                         f"正在恢复原应用区… {pct}%"
                         if self.zh else f"Restoring original application... {pct}%"
