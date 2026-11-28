@@ -106,6 +106,7 @@ def main():
     # EA9 backup / restore safety invariants
     import ea9_safety
     synthetic = bytearray((i * 29 + 7) & 0xff for i in range(ea9_safety.FLASH_SIZE))
+    synthetic[:8] = struct.pack("<II", 0x20001690, 0x0000012D)
     boot = bytes(synthetic[:ea9_safety.BOOTLOADER_END])
     ea9_safety.validate_backup(bytes(synthetic))
     check(ea9_safety.verify_bootloader_reads(boot, boot, boot),
