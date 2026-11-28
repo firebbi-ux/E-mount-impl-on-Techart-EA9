@@ -293,13 +293,11 @@ class FlashWorker(QThread):
                     wmsg = f"正在写入固件… {pct}%" if self.zh else f"Writing firmware... {pct}%"
                     self.progress.emit(pct, wmsg)
 
-                v = ea9_safety.flash_application_image(
+                msg0 = ("正在准备固件写入…" if self.zh else "Preparing firmware transfer...")
+                self.progress.emit(0, msg0)
+                ea9_safety.flash_application_image(
                     dev, self.image, self.declare_ver, report_progress
                 )
-                msg0 = (f"已找到转接环（引导程序记录 {v[0]}.{v[1]}.{v[2]}），正在准备…"
-                        if self.zh else
-                        f"Found adapter (bootloader {v[0]}.{v[1]}.{v[2]}). Preparing...")
-                self.progress.emit(0, msg0)
 
             ok_msg = ("固件写入成功！现在请拔下 USB 线。"
                       if self.zh else
