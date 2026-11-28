@@ -79,5 +79,89 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(dev.acks, 4)
 
 
-if __name__ == "__main__":
+
+    def test_flash_protocol_order_and_ack_clocking(self):
+        class ProtocolFake(FakeBootloader):
+            def __init__(self):
+                super().__init__()
+                self.events = []
+            def check(self):
+                self.events.append(("CHECK",))
+                return (2, 4, 1)
+            def start(self, version):
+                self.events.append(("START", tuple(version)))
+            def send(self, payload):
+                self.events.append(("DATA", bytes(payload)))
+                super().send(payload)
+
+        image = bytes((i * 11 + 5) & 0xff for i in range(150))
+        dev = ProtocolFake()
+        seen_progress = []
+        version = ea9_safety.flash_application_image(
+            dev, image, (2, 4, 1), seen_progress.append
+        )
+        self.assertEqual(version, (2, 4, 1))
+        self.assertEqual(dev.events[0], ("CHECK",))
+        self.assertEqual(dev.events[1], ("START", (2, 4, 1)))
+        data_events = [event for event in dev.events if event[0] == "DATA"]
+        limit = (len(image) // 1024) * 1024 + 1024
+        expected_count = (limit + ea9_safety.REPORT_LEN) // ea9_safety.REPORT_LEN
+        self.assertEqual(len(data_events), expected_count)
+        self.assertEqual(dev.acks, expected_count)
+        self.assertTrue(all(len(event[1]) <= ea9_safety.REPORT_LEN for event in data_events))
+        self.assertEqual(seen_progress[-1], 100)
+
+    def test_flash_protocol_rejects_invalid_version_before_usb(self):
+        class NoTouch:
+            def check(self):
+                raise AssertionError("CHECK must not be sent for an invalid version")
+        with self.assertRaisesRegex(ValueError, "invalid firmware version"):
+            ea9_safety.flash_application_image(NoTouch(), b"firmware", (0, 0, 0))
+
+    def test_flash_protocol_stops_on_missing_ack(self):
+        class ProtocolFake(FakeBootloader):
+            def check(self):
+                return (2, 4, 1)
+            def start(self, version):
+                self.started = tuple(version)
+        dev = ProtocolFake(fail_at=2)
+        with self.assertRaisesRegex(TimeoutError, "ACKs"):
+            ea9_safety.flash_application_image(dev, b"firmware", (2, 4, 1))
+        self.assertEqual(len(dev.sent), 3)
+        self.assertEqual(dev.acks, 3)
+
+    def test_restore_protocol_starts_then_sends_only_app_data(self):
+        class ProtocolFake(FakeBootloader):
+            def __init__(self):
+                super().__init__()
+                self.events = []
+            def start(self, version):
+                self.events.append(("START", tuple(version)))
+            def send(self, payload):
+                self.events.append(("DATA", bytes(payload)))
+                super().send(payload)
+            def check(self):
+                self.events.append(("CHECK",))
+                return (2, 4, 1)
+        payload = bytes((i * 7) & 0xff for i in range(ea9_safety.APP_SIZE))
+        dev = ProtocolFake()
+        self.assertTrue(ea9_safety.start_and_restore_application_region(
+            dev, payload, (2, 4, 1)
+        ))
+        self.assertEqual(dev.events[0], ("START", (2, 4, 1)))
+        self.assertTrue(all(event[0] == "DATA" for event in dev.events[1:]))
+        self.assertEqual(len(dev.sent), ea9_safety.APP_SIZE // ea9_safety.REPORT_LEN)
+        self.assertEqual(dev.acks, len(dev.sent))
+        self.assertEqual(b"".join(dev.sent), payload)
+
+    def test_restore_protocol_invalid_version_sends_nothing(self):
+        class NoTouch:
+            def start(self, version):
+                raise AssertionError("START must not be sent")
+        with self.assertRaisesRegex(ValueError, "invalid firmware version"):
+            ea9_safety.start_and_restore_application_region(
+                NoTouch(), b"\\x00" * ea9_safety.APP_SIZE, (0, 0, 0)
+            )
+
+\nif __name__ == "__main__":
     unittest.main()
