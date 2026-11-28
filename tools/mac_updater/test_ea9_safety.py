@@ -41,7 +41,7 @@ class SafetyTests(unittest.TestCase):
 
     def test_backup_requires_valid_samd21_boot_vectors(self):
         data = bytearray(self.make_backup())
-        data[:8] = b"\\x95\\x27\\x68\\x18\\x03\\x03\\x00\\x00"
+        data[:8] = b"\x95\x27\x68\x18\x03\x03\x00\x00"
         with self.assertRaisesRegex(ValueError, "initial stack pointer"):
             ea9_safety.validate_backup(bytes(data))
 
@@ -49,9 +49,9 @@ class SafetyTests(unittest.TestCase):
         import struct
         data = bytearray(ea9_safety.FLASH_SIZE)
         for address in range(0, ea9_safety.FLASH_SIZE, ea9_safety.REPORT_LEN):
-            request = b"\\x95\\x27\\x68\\x18\\x03\\x03" + struct.pack("<I", address)
+            request = b"\x95\x27\x68\x18\x03\x03" + struct.pack("<I", address)
             data[address:address + ea9_safety.REPORT_LEN] = request.ljust(
-                ea9_safety.REPORT_LEN, b"\\x00"
+                ea9_safety.REPORT_LEN, b"\x00"
             )
         with self.assertRaisesRegex(ValueError, "initial stack pointer"):
             ea9_safety.validate_backup(bytes(data))
@@ -179,7 +179,7 @@ class SafetyTests(unittest.TestCase):
                 raise AssertionError("START must not be sent")
         with self.assertRaisesRegex(ValueError, "invalid firmware version"):
             ea9_safety.start_and_restore_application_region(
-                NoTouch(), b"\\x00" * ea9_safety.APP_SIZE, (0, 0, 0)
+                NoTouch(), b"\x00" * ea9_safety.APP_SIZE, (0, 0, 0)
             )
 
 \nif __name__ == "__main__":
