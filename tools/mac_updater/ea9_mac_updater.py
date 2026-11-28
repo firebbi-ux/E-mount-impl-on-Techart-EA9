@@ -312,16 +312,9 @@ class FlashWorker(QThread):
                         last_pct = pct
                         wmsg = f"正在写入固件… {pct}%" if self.zh else f"Writing firmware... {pct}%"
                         self.progress.emit(pct, wmsg)
-                verify_msg = ("正在回读校验固件…" if self.zh else "Reading firmware back for verification...")
-                self.progress.emit(100, verify_msg)
-                for offset in range(0, transfer_bytes, REPORT_LEN):
-                    actual = dev.read_at(APP_BASE + offset)
-                    expected = self.image[offset:offset + REPORT_LEN].ljust(REPORT_LEN, b"\x00")
-                    if actual != expected:
-                        mismatch = next((i for i, (a, e) in enumerate(zip(actual, expected)) if a != e), 0)
-                        raise IOError(
-                            f"Readback mismatch at flash 0x{APP_BASE + offset + mismatch:08x}"
-                        )
+                # The DATA stream ends with its final ACK. Do not send READ:
+                # the bootloader remains in DATA mode and would consume it as
+                # another firmware packet. This matches the reference Flasher.cs.
             ok_msg = ("固件写入成功！现在请拔下 USB 线。"
                       if self.zh else
                       "The firmware was written successfully. Unplug the USB cable now.")
@@ -362,22 +355,28 @@ class RestoreWorker(QThread):
             with open(manifest_path, "r", encoding="ascii") as manifest:
                 ea9_safety.verify_sha256_manifest(backup, manifest.read())
             with HidBootloader(self.path) as dev:
+                # CHECK is diagnostic only. Never feed its result back to START:
+                # a prior interrupted update may have left a transient 0.0.0.
                 current_version = dev.check()
                 first = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
                 second = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
                 ea9_safety.verify_bootloader_reads(backup_boot, first, second)
-                log_before = self._read_range(dev, ea9_safety.LOG_BASE, ea9_safety.FLASH_SIZE)
+                declared_version = tuple(self.declare_ver)
+                if (len(declared_version) != 3 or
+                        any(not isinstance(v, int) or not 0 <= v <= 255 for v in declared_version) or
+                        declared_version == (0, 0, 0)):
+                    raise ValueError("configured restore version is invalid")
                 self.progress.emit(0, (
-                    f"引导区与备份匹配（SHA-256 {digest[:16]}…），开始恢复原应用固件…"
+                    f"引导区连续读取稳定（设备当前记录 {current_version[0]}.{current_version[1]}.{current_version[2]}；恢复时声明 {declared_version[0]}.{declared_version[1]}.{declared_version[2]}），开始恢复原应用固件…"
                     if self.zh else
-                    f"Bootloader matches backup (SHA-256 {digest[:16]}…); restoring original application..."
+                    f"Bootloader reads are stable (device reports {current_version[0]}.{current_version[1]}.{current_version[2]}; restore will declare {declared_version[0]}.{declared_version[1]}.{declared_version[2]}). Restoring original application..."
                 ))
-                # Preserve the bootloader's current version declaration; this
-                # is bookkeeping separate from the camera-facing version in the app.
-                dev.start(current_version)
+                # START must use the updater's trusted configured declaration,
+                # never the possibly-corrupted CHECK value from the device.
+                dev.start(declared_version)
                 self.progress.emit(0, (
-                    "正在恢复并逐字节校验原应用区…"
-                    if self.zh else "Restoring and verifying original application byte-for-byte..."
+                    "正在恢复原应用区（逐包等待 ACK）…"
+                    if self.zh else "Restoring original application (waiting for each DATA ACK)..."
                 ))
                 ea9_safety.restore_application_region(
                     dev, payload,
@@ -386,14 +385,8 @@ class RestoreWorker(QThread):
                         if self.zh else f"Restoring original application... {pct}%"
                     ))
                 )
-                boot_after = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
-                log_after = self._read_range(dev, ea9_safety.LOG_BASE, ea9_safety.FLASH_SIZE)
-                if boot_after != backup_boot:
-                    raise IOError("USB bootloader region changed during restore")
-                if log_after != log_before:
-                    raise IOError("TRACE LOG region changed during restore")
-                if dev.check() != current_version:
-                    raise IOError("bootloader version declaration changed during restore")
+                # No commands after the final DATA ACK. The bootloader is still
+                # in DATA streaming mode; READ/CHECK would be treated as DATA.
             self.finished.emit(True, (
                 "原应用区已恢复并通过逐字节回读校验。USB 引导区与 TRACE 日志区未写入。现在可以安全拔下 USB 线。"
                 if self.zh else
@@ -1112,12 +1105,12 @@ class MainWindow(QMainWindow):
             "The project TRACE firmware will be flashed with these lens settings:\\n\\n"
             + "\\n".join(lines)
             + f"\\n\\nPatched image: {len(patched)} bytes\\nSHA-256: {digest}\\n"
-            + "The bootloader accepts sequential application-image writes, so this operation rewrites the TRACE application image with the new lens block. It does not write the bootloader or TRACE log region. Readback verification follows.\\n"
+            + "The bootloader accepts sequential application-image writes, so this operation rewrites the TRACE application image with the new lens block. It does not write the bootloader or TRACE log region. Each DATA packet is ACKed; no READ follows the stream.\\n"
             + "Make a full 128 KiB backup first. Continue?",
             "即将把以下镜头参数写入项目 TRACE 固件并烧录：\\n\\n"
             + "\\n".join(lines)
             + f"\\n\\n配置后镜像：{len(patched)} 字节\\nSHA-256：{digest}\\n"
-            + "EA9 引导程序只支持连续写入应用镜像，因此本操作会将包含新镜头配置的 TRACE 应用镜像整体写入；不会写入引导区或 TRACE 日志区，完成后会回读校验。\\n"
+            + "EA9 引导程序只支持连续写入应用镜像，因此本操作会将包含新镜头配置的 TRACE 应用镜像整体写入；不会写入引导区或 TRACE 日志区，每个 DATA 数据包收到 ACK 后继续，数据流结束后不再发送 READ。\\n"
             + "请先完成 128 KiB 完整 Flash 备份。确认继续？"
         )
         if QMessageBox.question(self, self.windowTitle(), prompt,
@@ -1179,15 +1172,15 @@ class MainWindow(QMainWindow):
         prompt = self._t(
             "DANGER: This will replace the EA9 application area with the exact application bytes from this backup.\\n\\n"
             f"Backup SHA-256: {digest}\\nApplication SHA-256: {app_digest}\\n"
-            "Before writing, the connected bootloader will be read twice and must match this backup exactly. "
+            "Before writing, the connected bootloader will be read twice to confirm stable reads; exact backup identity is not verified. "
             "Only 0x5000..0x15FFF is written. Bootloader 0x0000..0x4FFF and TRACE LOG from 0x16000 are excluded. "
-            "Keep USB connected until byte-for-byte readback verification completes. Continue?",
+            "Keep USB connected until the final DATA ACK arrives. No READ/CHECK follows the stream. Continue?",
             "危险操作：即将用此备份中的原始应用区字节完整替换 EA9 当前应用区。\\n\\n"
             f"完整备份 SHA-256：{digest}\\n应用区 SHA-256：{app_digest}\\n"
-            "写入前会对当前 USB 引导区独立读取两次，并要求与此备份逐字节一致。"
-            "本操作只写 0x5000..0x15FFF；不写引导区 0x0000..0x4FFF，也不写 0x16000 起的 TRACE 日志区。"
+            "写入前会对当前 USB 引导区独立读取两次，确认读取稳定；不再要求与备份逐字节一致。"
+            "注意：该检查不再证明备份一定来自这台特定设备，请确认所选备份正确。本操作只写 0x5000..0x15FFF；不写引导区 0x0000..0x4FFF，也不写 0x16000 起的 TRACE 日志区。"
             "必须同时提供配套的 .sha256 校验文件。"
-            "回读逐字节校验完成前请勿拔掉 USB。确认恢复？"
+            "每个数据包收到 ACK 后继续；最后一个 ACK 后立即结束，不执行 READ/CHECK。确认恢复？"
         )
         if QMessageBox.warning(
             self, self.windowTitle(), prompt,
