@@ -25,6 +25,7 @@ class FakeBootloader:
 class SafetyTests(unittest.TestCase):
     def make_backup(self):
         data = bytearray((i * 17 + 3) & 0xFF for i in range(ea9_safety.FLASH_SIZE))
+        data[0:8] = (0x20001690).to_bytes(4, "little") + (0x0000012D).to_bytes(4, "little")
         return bytes(data)
 
     def test_backup_must_be_exactly_128_kib(self):
@@ -35,6 +36,24 @@ class SafetyTests(unittest.TestCase):
         data = bytearray(self.make_backup())
         data[:ea9_safety.BOOTLOADER_END] = b"\xff" * ea9_safety.BOOTLOADER_END
         with self.assertRaisesRegex(ValueError, "blank or erased"):
+            ea9_safety.validate_backup(bytes(data))
+
+
+    def test_backup_requires_valid_samd21_boot_vectors(self):
+        data = bytearray(self.make_backup())
+        data[:8] = b"\\x95\\x27\\x68\\x18\\x03\\x03\\x00\\x00"
+        with self.assertRaisesRegex(ValueError, "initial stack pointer"):
+            ea9_safety.validate_backup(bytes(data))
+
+    def test_backup_rejects_repeated_read_request_capture(self):
+        import struct
+        data = bytearray(ea9_safety.FLASH_SIZE)
+        for address in range(0, ea9_safety.FLASH_SIZE, ea9_safety.REPORT_LEN):
+            request = b"\\x95\\x27\\x68\\x18\\x03\\x03" + struct.pack("<I", address)
+            data[address:address + ea9_safety.REPORT_LEN] = request.ljust(
+                ea9_safety.REPORT_LEN, b"\\x00"
+            )
+        with self.assertRaisesRegex(ValueError, "initial stack pointer"):
             ea9_safety.validate_backup(bytes(data))
 
     def test_restore_payload_is_exact_app_partition(self):
