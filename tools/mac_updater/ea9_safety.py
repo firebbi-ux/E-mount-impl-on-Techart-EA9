@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safety checks and bounded restore helpers for EA9 full-flash backups."""
+"""Safety checks and bounded transfer helpers for EA9 full-flash backups."""
 
 FLASH_SIZE = 0x20000
 BOOTLOADER_END = 0x5000
@@ -8,6 +8,20 @@ APP_END = 0x16000
 APP_SIZE = APP_END - APP_BASE
 LOG_BASE = APP_END
 REPORT_LEN = 64
+MAGIC = b"\\x95\\x27\\x68\\x18"
+CMD_START = b"\\x01\\x01"
+CMD_CHECK = b"\\x02\\x02"
+APP_SAFE_END = 0x16000
+
+
+def validate_version(version):
+    """Return a valid START version triplet; never invent a fallback."""
+    version = tuple(version)
+    if (len(version) != 3 or
+            any(not isinstance(x, int) or not 0 <= x <= 255 for x in version) or
+            version == (0, 0, 0)):
+        raise ValueError("invalid firmware version declaration: %r" % (version,))
+    return version
 
 
 def validate_backup(data):
@@ -23,11 +37,11 @@ def validate_backup(data):
 
 
 def verify_bootloader_reads(backup_boot, first_read, second_read):
-    """Validate backup/live reads without requiring mutable version bytes to match.
+    """Require complete, stable live reads; this does NOT prove backup identity.
 
-    CHECK/START version bookkeeping is mutable bootloader state. A failed update
-    can change it while leaving the bootloader executable. Requiring a byte-for-
-    byte match here would make an application-only recovery impossible.
+    CHECK/START bookkeeping may mutate. No immutable unique device identifier
+    has been established in the documented protocol, so this function
+    deliberately makes no identity claim and does not compare the backup.
     """
     expected = BOOTLOADER_END
     if len(backup_boot) != expected or len(first_read) != expected or len(second_read) != expected:
@@ -39,9 +53,6 @@ def verify_bootloader_reads(backup_boot, first_read, second_read):
             raise ValueError("%s bootloader region is blank or erased" % label)
         if len(set(region)) < 8:
             raise ValueError("%s bootloader region has implausibly little data" % label)
-    # Deliberately do not compare first_read with backup_boot: the mutable
-    # bootloader version declaration may legitimately differ after a failed
-    # START. Backup identity is therefore not proven by this check.
     return True
 
 
@@ -52,9 +63,11 @@ def restore_application_payload(data):
         raise ValueError("backup application region is incomplete")
     return app
 
+
 def make_sha256_manifest(data):
     import hashlib
-    return hashlib.sha256(data).hexdigest() + "\n"
+    return hashlib.sha256(data).hexdigest() + "\\n"
+
 
 def verify_sha256_manifest(data, manifest_text):
     import hashlib
@@ -67,12 +80,40 @@ def verify_sha256_manifest(data, manifest_text):
         raise ValueError("backup SHA-256 does not match its sidecar manifest")
     return actual
 
-def restore_application_region(dev, payload, progress=None):
-    """Stream exactly the application partition using the bootloader's DATA/ACK protocol.
 
-    Do not issue READ/CHECK after START: while streaming, the bootloader treats
-    every 64-byte report as the next DATA packet. The final ACK is the end of
-    the host-side transfer, matching the reference Windows Flasher.
+def flash_application_image(dev, image, version, progress=None):
+    """Run the complete CHECK -> START -> ACK-clocked DATA write protocol."""
+    if not image:
+        raise ValueError("firmware image is empty")
+    limit = (len(image) // 1024) * 1024 + 1024
+    transfer_bytes = limit + REPORT_LEN
+    if APP_BASE + transfer_bytes > APP_SAFE_END:
+        raise ValueError(
+            "image plus bootloader padding would end at 0x%08x, past the LOG boundary 0x%08x"
+            % (APP_BASE + transfer_bytes, APP_SAFE_END)
+        )
+    version = validate_version(version)
+    device_version = dev.check()
+    dev.start(version)
+    pos = 0
+    last_pct = -1
+    while pos <= limit:
+        dev.send(image[pos:pos + REPORT_LEN])
+        pos += REPORT_LEN
+        if dev.recv() is None:
+            raise TimeoutError("firmware stream stopped receiving ACKs at offset 0x%05x" % pos)
+        pct = min(100, pos * 100 // limit)
+        if progress is not None and pct != last_pct:
+            last_pct = pct
+            progress(pct)
+    return device_version
+
+
+def restore_application_region(dev, payload, progress=None):
+    """Stream exactly the application partition, waiting for every DATA ACK.
+
+    No READ/CHECK is legal after START: the bootloader interprets every report
+    as DATA until the stream completes.
     """
     if len(payload) != APP_SIZE:
         raise ValueError("restore payload must be exactly the application partition")
@@ -85,3 +126,12 @@ def restore_application_region(dev, payload, progress=None):
         if progress is not None:
             progress((offset + REPORT_LEN) * 100 // APP_SIZE)
     return True
+
+
+def start_and_restore_application_region(dev, payload, version, progress=None):
+    """Validate START version, arm the bootloader, then stream app-only DATA."""
+    version = validate_version(version)
+    if len(payload) != APP_SIZE:
+        raise ValueError("restore payload must be exactly the application partition")
+    dev.start(version)
+    return restore_application_region(dev, payload, progress)
