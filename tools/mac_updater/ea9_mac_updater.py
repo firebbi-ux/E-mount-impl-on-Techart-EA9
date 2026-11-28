@@ -384,9 +384,9 @@ class RestoreWorker(QThread):
                 # No commands after the final DATA ACK. The bootloader is still
                 # in DATA streaming mode; READ/CHECK would be treated as DATA.
             self.finished.emit(True, (
-                "原应用区已恢复并通过逐字节回读校验。USB 引导区与 TRACE 日志区未写入。现在可以安全拔下 USB 线。"
+                "原应用区数据流已完成，全部数据包均收到 ACK。未执行写后回读；USB 引导区与 TRACE 日志区未发送写入数据。现在可以拔下 USB 线。"
                 if self.zh else
-                "Original application restored and verified byte-for-byte. USB bootloader and TRACE LOG were not written. You may safely unplug the USB cable."
+                "Application DATA stream completed; every packet received an ACK. No post-write readback was performed. No write data was sent to the USB bootloader or TRACE LOG regions. You may unplug the USB cable."
             ))
         except Exception as e:
             self.finished.emit(False, (
