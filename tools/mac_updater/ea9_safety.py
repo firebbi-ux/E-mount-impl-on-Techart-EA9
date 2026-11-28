@@ -33,6 +33,19 @@ def validate_backup(data):
         raise ValueError("bootloader backup region is blank or erased")
     if len(set(boot)) < 8:
         raise ValueError("bootloader backup region has implausibly little data")
+
+    # The LM-EA9 is SAMD21E17A: 16 KiB SRAM at 0x20000000 and the USB
+    # bootloader occupies 0x0000..0x4FFF. A real Cortex-M vector table starts
+    # with an aligned SRAM stack top followed by an odd (Thumb) reset vector
+    # inside that bootloader region. This rejects captured READ request frames,
+    # which otherwise look nonblank and pass a simple entropy check.
+    initial_sp = int.from_bytes(boot[0:4], "little")
+    reset_vector = int.from_bytes(boot[4:8], "little")
+    if not (0x20000000 < initial_sp <= 0x20004000 and initial_sp % 4 == 0):
+        raise ValueError("bootloader backup has an invalid SAMD21 initial stack pointer")
+    reset_address = reset_vector & ~1
+    if not (reset_vector & 1 and 0 < reset_address < BOOTLOADER_END):
+        raise ValueError("bootloader backup has an invalid SAMD21 reset vector")
     return boot, data[APP_BASE:APP_END]
 
 
