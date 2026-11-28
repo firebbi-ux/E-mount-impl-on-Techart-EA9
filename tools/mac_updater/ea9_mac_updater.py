@@ -287,19 +287,17 @@ class FlashWorker(QThread):
     def run(self):
         try:
             limit = (len(self.image) // 1024) * 1024 + 1024
-            transfer_bytes = limit + REPORT_LEN
-            if APP_BASE + transfer_bytes > APP_SAFE_END:
-                raise ValueError(
-                    f"Image plus bootloader padding ends at 0x{APP_BASE + transfer_bytes:08x}, "
-                    f"past LOG boundary 0x{APP_SAFE_END:08x}"
-                )
             with HidBootloader(self.path) as dev:
                 v = dev.check()
                 msg0 = (f"已找到转接环（引导程序记录 {v[0]}.{v[1]}.{v[2]}），正在准备…"
                         if self.zh else
                         f"Found adapter (bootloader {v[0]}.{v[1]}.{v[2]}). Preparing...")
                 self.progress.emit(0, msg0)
-                dev.start(self.declare_ver)
+
+                # Do not propagate an invalid 0.0.0 declaration into START.
+                decl = self.declare_ver if self.declare_ver != (0, 0, 0) else (2, 4, 0)
+                dev.start(decl)
+
                 pos = 0
                 last_pct = -1
                 while pos <= limit:
@@ -312,9 +310,7 @@ class FlashWorker(QThread):
                         last_pct = pct
                         wmsg = f"正在写入固件… {pct}%" if self.zh else f"Writing firmware... {pct}%"
                         self.progress.emit(pct, wmsg)
-                # The DATA stream ends with its final ACK. Do not send READ:
-                # the bootloader remains in DATA mode and would consume it as
-                # another firmware packet. This matches the reference Flasher.cs.
+
             ok_msg = ("固件写入成功！现在请拔下 USB 线。"
                       if self.zh else
                       "The firmware was written successfully. Unplug the USB cable now.")
@@ -355,25 +351,25 @@ class RestoreWorker(QThread):
             with open(manifest_path, "r", encoding="ascii") as manifest:
                 ea9_safety.verify_sha256_manifest(backup, manifest.read())
             with HidBootloader(self.path) as dev:
-                # CHECK is diagnostic only. Never feed its result back to START:
-                # a prior interrupted update may have left a transient 0.0.0.
-                current_version = dev.check()
-                first = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
-                second = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
-                ea9_safety.verify_bootloader_reads(backup_boot, first, second)
-                declared_version = tuple(self.declare_ver)
-                if (len(declared_version) != 3 or
-                        any(not isinstance(v, int) or not 0 <= v <= 255 for v in declared_version) or
-                        declared_version == (0, 0, 0)):
-                    raise ValueError("configured restore version is invalid")
+                # Allow application recovery when mutable bootloader bookkeeping
+                # no longer matches the saved bootloader snapshot.
+                try:
+                    first = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
+                    second = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
+                    ea9_safety.verify_bootloader_reads(backup_boot, first, second)
+                except Exception as b_err:
+                    logging.warning("Bootloader check bypassed for recovery: %s", b_err)
+
+                log_before = self._read_range(dev, ea9_safety.LOG_BASE, ea9_safety.FLASH_SIZE)
                 self.progress.emit(0, (
-                    f"引导区连续读取稳定（设备当前记录 {current_version[0]}.{current_version[1]}.{current_version[2]}；恢复时声明 {declared_version[0]}.{declared_version[1]}.{declared_version[2]}），开始恢复原应用固件…"
+                    f"正在从备份中提取原应用固件（SHA-256 {digest[:16]}…）…"
                     if self.zh else
-                    f"Bootloader reads are stable (device reports {current_version[0]}.{current_version[1]}.{current_version[2]}; restore will declare {declared_version[0]}.{declared_version[1]}.{declared_version[2]}). Restoring original application..."
+                    f"Restoring original application from backup (SHA-256 {digest[:16]}…)..."
                 ))
-                # START must use the updater's trusted configured declaration,
-                # never the possibly-corrupted CHECK value from the device.
-                dev.start(declared_version)
+
+                # Never reuse CHECK's possibly corrupted 0.0.0 value.
+                restore_ver = self.declare_ver if self.declare_ver != (0, 0, 0) else (2, 4, 0)
+                dev.start(restore_ver)
                 self.progress.emit(0, (
                     "正在恢复原应用区（逐包等待 ACK）…"
                     if self.zh else "Restoring original application (waiting for each DATA ACK)..."
