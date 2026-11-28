@@ -1152,13 +1152,15 @@ class MainWindow(QMainWindow):
         prompt = self._t(
             "DANGER: This will replace the EA9 application area with the exact application bytes from this backup.\\n\\n"
             f"Backup SHA-256: {digest}\\nApplication SHA-256: {app_digest}\\n"
-            "Before writing, the connected bootloader will be read twice to confirm stable reads; exact backup identity is not verified. "
+            "Before writing, the connected bootloader will be read twice to confirm stable reads; exact backup identity is NOT verified. "
+            "Proceed only if you independently know this backup came from this exact physical adapter. SHA-256 proves file integrity, not device identity; cancel if uncertain. "
             "Only 0x5000..0x15FFF is written. Bootloader 0x0000..0x4FFF and TRACE LOG from 0x16000 are excluded. "
             "Keep USB connected until the final DATA ACK arrives. No READ/CHECK follows the stream. Continue?",
             "危险操作：即将用此备份中的原始应用区字节完整替换 EA9 当前应用区。\\n\\n"
             f"完整备份 SHA-256：{digest}\\n应用区 SHA-256：{app_digest}\\n"
-            "写入前会对当前 USB 引导区独立读取两次，确认读取稳定；不再要求与备份逐字节一致。"
-            "注意：该检查不再证明备份一定来自这台特定设备，请确认所选备份正确。本操作只写 0x5000..0x15FFF；不写引导区 0x0000..0x4FFF，也不写 0x16000 起的 TRACE 日志区。"
+            "写入前会对当前 USB 引导区独立读取两次，确认读取稳定；这不构成设备身份匹配。"
+            "只有你能独立确认这份备份确实来自眼前这台 EA9 时才继续。SHA-256 只能证明文件完整，不能证明设备身份；不确定就取消。"
+            "本操作只写 0x5000..0x15FFF；不写引导区 0x0000..0x4FFF，也不写 0x16000 起的 TRACE 日志区。"
             "必须同时提供配套的 .sha256 校验文件。"
             "每个数据包收到 ACK 后继续；最后一个 ACK 后立即结束，不执行 READ/CHECK。确认恢复？"
         )
@@ -1192,8 +1194,8 @@ class MainWindow(QMainWindow):
         if ok:
             self.bar.setValue(100)
             self.device_lbl.setText(self._t(
-                "Original application restored; USB bootloader preserved.",
-                "原应用区已恢复；USB 引导区保持不变。"
+                "Application DATA ACKs completed; no post-write readback verification was performed.",
+                "应用区数据包已全部收到 ACK；未执行写后回读验证。"
             ))
             QMessageBox.information(self, self.windowTitle(), msg)
         else:
