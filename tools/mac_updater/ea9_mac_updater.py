@@ -302,8 +302,11 @@ class FlashWorker(QThread):
                         f"Found adapter (bootloader {v[0]}.{v[1]}.{v[2]}). Preparing...")
                 self.progress.emit(0, msg0)
 
-                # Do not propagate an invalid 0.0.0 declaration into START.
-                decl = self.declare_ver if self.declare_ver != (0, 0, 0) else (2, 4, 0)
+                # START persists the declared version in bootloader state.
+                # Never guess a fallback: refuse to write if the image declaration is invalid.
+                decl = tuple(self.declare_ver)
+                if len(decl) != 3 or any(not isinstance(x, int) or not 0 <= x <= 255 for x in decl) or decl == (0, 0, 0):
+                    raise ValueError(f"Invalid firmware version declaration: {decl!r}")
                 dev.start(decl)
 
                 pos = 0
@@ -359,14 +362,12 @@ class RestoreWorker(QThread):
             with open(manifest_path, "r", encoding="ascii") as manifest:
                 ea9_safety.verify_sha256_manifest(backup, manifest.read())
             with HidBootloader(self.path) as dev:
-                # Allow application recovery when mutable bootloader bookkeeping
-                # no longer matches the saved bootloader snapshot.
-                try:
-                    first = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
-                    second = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
-                    ea9_safety.verify_bootloader_reads(backup_boot, first, second)
-                except Exception as b_err:
-                    logging.warning("Bootloader check bypassed for recovery: %s", b_err)
+                # Require two complete, identical reads before recovery. The
+                # validator intentionally tolerates mutable version bookkeeping,
+                # but read failures or unstable reads must stop before START.
+                first = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
+                second = self._read_range(dev, 0, ea9_safety.BOOTLOADER_END)
+                ea9_safety.verify_bootloader_reads(backup_boot, first, second)
 
                 # The restore stream is bounded to the app partition. Do not
                 # pre-read TRACE LOG: it is not modified by this operation.
@@ -376,8 +377,10 @@ class RestoreWorker(QThread):
                     f"Restoring original application from backup (SHA-256 {digest[:16]}…)..."
                 ))
 
-                # Never reuse CHECK's possibly corrupted 0.0.0 value.
-                restore_ver = self.declare_ver if self.declare_ver != (0, 0, 0) else (2, 4, 0)
+                # START persists the declared version. Never guess a fallback.
+                restore_ver = tuple(self.declare_ver)
+                if len(restore_ver) != 3 or any(not isinstance(x, int) or not 0 <= x <= 255 for x in restore_ver) or restore_ver == (0, 0, 0):
+                    raise ValueError(f"Invalid restore version declaration: {restore_ver!r}")
                 dev.start(restore_ver)
                 self.progress.emit(0, (
                     "正在恢复原应用区（逐包等待 ACK）…"
