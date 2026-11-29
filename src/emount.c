@@ -1855,10 +1855,12 @@ void em_set_in_motion(uint8_t moving)
 
 static uint16_t g_pos_rest;       /* pl[2..3] while at rest, taken once */
 static uint8_t  g_pos_rest_held;  /* g_pos_rest has been taken */
+static uint8_t  g_pos_no_forecast; /* Scan reports the sampled encoder position */
 
-void em_set_focus_position(int32_t pos, int32_t target)
+void em_set_focus_position(int32_t pos, int32_t target, uint8_t no_forecast)
 {
 	ring_push(clamp_travel(pos));
+	g_pos_no_forecast = no_forecast;
 	g_pos_now    = clamp_travel(pos);
 	g_pos_target = clamp_travel(target);
 	g_pos_set    = 1;
@@ -1987,7 +1989,7 @@ static void status06_focus(void)
 	{
 		int32_t at   = g_sub[0];
 		int32_t left = (int32_t)g_pos_target - at;
-		int32_t d    = m ? forecast06(left, m) : 0;
+		int32_t d    = (m && !g_pos_no_forecast) ? forecast06(left, m) : 0;
 
 		if (m) {
 			g_pos_rest_held = 0;
