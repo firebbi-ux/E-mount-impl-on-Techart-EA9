@@ -1857,13 +1857,18 @@ static uint16_t g_pos_rest;       /* pl[2..3] while at rest, taken once */
 static uint8_t  g_pos_rest_held;  /* g_pos_rest has been taken */
 static uint8_t  g_pos_no_forecast; /* Scan reports the sampled encoder position */
 
-void em_set_focus_position(int32_t pos, int32_t target, uint8_t no_forecast)
+void em_set_focus_position_mode(int32_t pos, int32_t target, uint8_t no_forecast)
 {
 	ring_push(clamp_travel(pos));
 	g_pos_no_forecast = no_forecast;
 	g_pos_now    = clamp_travel(pos);
 	g_pos_target = clamp_travel(target);
 	g_pos_set    = 1;
+}
+
+void em_set_focus_position(int32_t pos, int32_t target)
+{
+	em_set_focus_position_mode(pos, target, 0);
 }
 
 /* How far focus can get toward the target, `left` units away, within
