@@ -2031,13 +2031,9 @@ static void status06_focus(void)
 #define SCAN_Q_N          4
 #define SCAN_CLEAR        0xFFu   /* back to idle, and arm the event */
 #define SCAN_EVENT_FRAMES 5
-#define SCAN_SETTLE_DELAY_MS 60u  /* minimum quiet time after the sweep servo stops */
 static uint8_t g_scan_q[SCAN_Q_N];
 static uint8_t g_scan_qn;
-static uint8_t g_scan_event_in;   /* frames until the legacy 1F 00 deadline */
-static uint8_t g_scan_event_ready;
-static uint8_t g_scan_servo_stopped;
-static uint32_t g_scan_stopped_at;
+static uint8_t g_scan_event_in;   /* frames until 1F 00; 0 = none pending */
 
 static void scan_push(uint8_t v)
 {
@@ -2048,11 +2044,8 @@ static void scan_push(uint8_t v)
 
 void em_set_scan_state(uint8_t state)
 {
-	g_scan_qn            = 0;
-	g_scan_event_in      = 0;
-	g_scan_event_ready   = 0;
-	g_scan_servo_stopped = 0;
-	g_scan_stopped_at    = 0;
+	g_scan_qn       = 0;
+	g_scan_event_in = 0;
 	em_msg_06[EM06_SCAN_STATE] = state;
 }
 
@@ -2111,30 +2104,15 @@ void em_scan_finish(void)
 	scan_push(SCAN_CLEAR);
 }
 
-/* Called by the Scan owner only after focus_run() has returned and the sweep
- * servo is no longer driving.  The existing five-frame protocol delay remains
- * in force; the event must also be at least 60 ms beyond this point. */
-void em_scan_servo_stopped(void)
-{
-	g_scan_servo_stopped = 1;
-	g_scan_stopped_at = millis();
-}
-
-/* Once per status frame, before message 0x06 is built: preserve the existing
- * five-frame deadline, then release 1F 00 only after the servo-stop guard has
- * also elapsed.  The 0x30 -> 0x00 state sequence is not delayed. */
+/* Once per status frame, before message 0x06 is built: count down a pending
+ * 1F 00, then take the next queued value into payload[25].  An empty queue
+ * leaves the last value standing. */
 static void scan_state_frame(void)
 {
 	uint8_t v, k;
 
 	if (g_scan_event_in && --g_scan_event_in == 0) {
-		g_scan_event_ready = 1;
-	}
-	if (g_scan_event_ready && g_scan_servo_stopped
-	    && (uint32_t)(millis() - g_scan_stopped_at)
-	       >= SCAN_SETTLE_DELAY_MS) {
 		em_post_event(EM_REC_SCAN, 0x00u);
-		g_scan_event_ready = 0;
 	}
 	if (!g_scan_qn) {
 		return;
