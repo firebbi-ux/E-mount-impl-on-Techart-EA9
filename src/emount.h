@@ -264,14 +264,9 @@ void em_scan_launch(void);
 /* The encoder has confirmed physical sweep motion: queue 0x20. */
 void em_scan_sweeping(void);
 
-/* The sweep window ended: queue 0x30 for one frame, then 0x00.  The caller
- * posts no event of its own. */
+/* The sweep leg has ended: 0x30 for one frame, then 0x00, then -- five frames
+ * on -- the 1F 00 event.  The caller posts no event of its own. */
 void em_scan_finish(void);
-
-/* Called after the sweep servo has returned from focus_run().  The existing
- * five-frame 1F 00 delay is retained, and the event is additionally held until
- * at least 60 ms after this call. */
-void em_scan_servo_stopped(void);
 
 /* ------------------------------------------------------------------------
  * Message 0x06's EVENT APPENDIX -- the frame is variable-length.
