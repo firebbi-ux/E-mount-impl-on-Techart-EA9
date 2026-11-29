@@ -1659,7 +1659,11 @@ static void focus_report_cut(uint8_t running, uint8_t drive_param)
  * stock 02 it sends only Move and Stop (NOTES.md 79).
  */
 /* The least run-up and run-out, at any speed. */
-#define SCAN_RUNUP_COUNTS   300
+/* Experimental B1: shorten only the minimum approach run-up.
+ * At the 4,000 counts/s scan floor, the measured 26 ms drive time constant
+ * covers about 104 counts; 160 leaves a modest acceleration margin.
+ * The speed-derived run-up, run-out, sweep window and sweep speed are unchanged. */
+#define SCAN_RUNUP_COUNTS   160
 #define SCAN_RUNOUT_COUNTS  240
 /* The measured 64/cycle breakaway rate is confined to Scan legs.  Ordinary
  * Move, MF return and Drive retain STOCK's existing 12/800 settings. */
