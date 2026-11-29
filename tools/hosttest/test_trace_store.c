@@ -74,20 +74,28 @@ static const uint32_t *header(unsigned slot)
 
 int main(void)
 {
-    unsigned i;
-    uint32_t count, bytes, expected_first;
+    unsigned i, sample_records = 0u;
+    uint32_t count, bytes, previous_sample_time = 0u;
     const uint32_t *h;
-    const uint8_t *data;
+    const struct trace_record *data;
 
     memset(flash_image, 0xFF, sizeof(flash_image));
     trace_init();
-    for (i = 0; i < TRACE_CAPACITY + 20u; i++) {
-        now_us += 1000u;
-        position = (int32_t)(1000u + i);
-        trace_begin(position, position + 7, 0);
+    now_us = 100u;
+    trace_begin(100, 200, 0);
+    trace_event_queued(0u);
+    trace_event_tx(EM_REC_MOVE, 0x00u);
+    for (i = 1; i <= 200u; i++) {
+        now_us = 100u + i * TRACE_SAMPLE_US;
+        position = 100 + (int32_t)i;
+        trace_service();
     }
-    check(g_trace.retained_count == TRACE_CAPACITY, "ring fills before snapshot");
-    check(trace_save(), "first snapshot committed");
+
+    check(!g_trace.active, "one-second trace completes");
+    check(g_trace.records[(g_trace.write_count - 1u) % TRACE_CAPACITY].kind == TRACE_FINISHED,
+          "finished marker is in the source ring");
+    check(g_trace.retained_count == 205u, "test trace contains all markers and 200 samples");
+    check(trace_save(), "snapshot committed");
     check(erase_calls == 4u, "one save erases exactly one 1 KiB slot");
     check(write_calls == 16u, "snapshot writes 15 data pages plus one header");
     check(first_write_addr == NVM_LOG_BASE + 64u,
@@ -96,17 +104,37 @@ int main(void)
           "CRC-protected header is the final flash program");
     check(!trace_save(), "unchanged ring is not written a second time");
     check(erase_calls == 4u, "duplicate save does not erase another slot");
+
     h = header(0);
     count = h[3];
     bytes = count * sizeof(struct trace_record);
+    data = (const struct trace_record *)(flash_image + 64u);
     check(h[0] == 0x45545243u && h[1] == 2u, "header magic/version");
     check(h[2] == 1u && count == 80u, "first slot sequence and capped count");
+    check(h[4] == g_trace.write_count && h[5] == count, "header source and stored counts");
     check(h[12] == crc32((const uint8_t *)h, 12u * sizeof(uint32_t)), "header CRC");
-    data = flash_image + 64u;
-    check(h[11] == crc32(data, bytes), "record stream CRC");
-    expected_first = g_trace.write_count - count;
-    check(memcmp(data, &g_trace.records[expected_first % TRACE_CAPACITY],
-                 sizeof(struct trace_record)) == 0, "snapshot begins at oldest retained record");
+    check(h[11] == crc32((const uint8_t *)data, bytes), "selected record stream CRC");
+
+    check(data[0].kind == TRACE_BEGIN && data[1].kind == TRACE_TARGET,
+          "snapshot preserves BEGIN and TARGET at the start");
+    check(data[2].kind == TRACE_EVENT_QUEUED && data[3].kind == TRACE_EVENT_SENT,
+          "snapshot preserves both event markers");
+    check(data[count - 1u].kind == TRACE_FINISHED,
+          "snapshot preserves FINISHED at the end");
+    for (i = 0; i < count; i++) {
+        if (data[i].kind == TRACE_SAMPLE) {
+            check(data[i].t_us >= previous_sample_time, "sample timestamps remain chronological");
+            previous_sample_time = data[i].t_us;
+            sample_records++;
+        }
+    }
+    check(sample_records == 75u, "remaining 75 slots are used for evenly sampled positions");
+    check(data[4].kind == TRACE_SAMPLE && data[4].t_us == 100u + 2u * TRACE_SAMPLE_US,
+          "sample selection starts near the beginning of the window");
+    check(previous_sample_time == 100u + 200u * TRACE_SAMPLE_US,
+          "sample selection retains the final sample");
+    check(data[5].t_us - data[4].t_us <= 3u * TRACE_SAMPLE_US,
+          "sample selection has useful temporal resolution");
 
     now_us += 1000u;
     trace_begin(44, 55, 0);
@@ -121,6 +149,7 @@ int main(void)
     }
     check(header(0)[2] == 25u, "twenty-fifth save reuses oldest slot");
     check(header(1)[2] == 2u, "other recent slot remains intact");
+
     /* Failure injection: a failed NVM operation must leave the slot uncommitted. */
     memset(flash_image, 0xFF, sizeof(flash_image));
     erase_calls = write_calls = 0u;
@@ -151,6 +180,6 @@ int main(void)
     check(header(0)[0] == 0xFFFFFFFFu, "failed header write remains invalid");
 
     fail_erase_call = fail_write_call = 0u;
-    puts("PASS: TRACE flash slots, CRCs, rotation, and NVM failure handling");
+    puts("PASS: TRACE flash slots, marker retention, sample coverage, CRC, rotation, and NVM failure handling");
     return 0;
 }
