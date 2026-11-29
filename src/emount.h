@@ -176,7 +176,8 @@ void em_pump_status(void);
 /* Focus position in protocol units: where focus is, and where it is going
  * (`target == pos` when nothing is moving).  Stored, not sent: message 0x06
  * carries them at the next status frame (emount.c, status06_focus). */
-void em_set_focus_position(int32_t pos, int32_t target, uint8_t no_forecast);
+void em_set_focus_position(int32_t pos, int32_t target);
+void em_set_focus_position_mode(int32_t pos, int32_t target, uint8_t no_forecast);
 
 /* The mechanism's limits, for message 0x06 pl[2..3]'s forecast, in protocol
  * units: the speed cap of the running move, the speed at full duty, and the
