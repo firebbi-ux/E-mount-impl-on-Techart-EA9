@@ -1818,6 +1818,10 @@ static void focus_scan(const struct em_focus_cmd *c)
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
+	/* AF-S Scan parameter candidate: tighten sweep arrival and settled bands.
+	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
+	g_live_cfg.tolerance = 8;
+	g_live_cfg.settle_counts = 20;
 	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg);
 	scan_started  = (uint8_t)!g_scan_progress.wait_motion;
 	scan_finished = (uint8_t)!g_scan_progress.wait_end;
