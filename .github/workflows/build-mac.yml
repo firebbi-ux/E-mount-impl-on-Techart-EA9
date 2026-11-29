@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - '.github/workflows/build-mac.yml'
       - 'tools/mac_updater/**'
       - 'src/**'
       - 'Makefile'
