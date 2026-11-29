@@ -1,7 +1,7 @@
 /* trace_store.c -- TRACE-only persistent snapshot in the otherwise-unused LOG area.
  *
- * Twenty-four independently erasable 1 KiB slots.  A slot's 64-byte header is written
- * LAST, so an interrupted erase/program never makes a partial snapshot valid.
+ * Twenty-four independently erasable 1 KiB slots. A slot's 64-byte header is
+ * written LAST, so an interrupted erase/program never makes a partial snapshot valid.
  * This module is called only from the post-acknowledgement power-down path.
  */
 #include "trace.h"
@@ -75,13 +75,74 @@ static void find_next_slot(unsigned *slot, uint32_t *sequence)
     *sequence = found ? newest + 1u : 1u;
 }
 
-static uint32_t record_byte(uint32_t logical_byte, uint32_t first)
+static uint32_t selected_record_byte(uint32_t logical_byte, uint32_t first,
+                                     const uint16_t selected[TRACE_STORE_MAX_RECORDS])
 {
     uint32_t record_index = logical_byte / sizeof(struct trace_record);
     uint32_t byte_index = logical_byte % sizeof(struct trace_record);
-    uint32_t physical = (first + record_index) % TRACE_CAPACITY;
+    uint32_t physical = (first + selected[record_index]) % TRACE_CAPACITY;
     const uint8_t *p = (const uint8_t *)&g_trace.records[physical];
     return p[byte_index];
+}
+
+/*
+ * Select every event marker and distribute the remaining record budget evenly
+ * across SAMPLEs. The first and last SAMPLE are retained whenever at least two
+ * SAMPLE slots are available. The selected logical ring offsets stay chronological.
+ *
+ * If a pathological ring contains more than 80 markers, retain the newest 80
+ * markers rather than silently replacing them with samples.
+ */
+static uint32_t select_records(uint32_t first, uint16_t selected[TRACE_STORE_MAX_RECORDS])
+{
+    uint32_t i, marker_count = 0u, sample_count = 0u;
+    uint32_t marker_seen = 0u, sample_seen = 0u, sample_quota, out = 0u;
+
+    for (i = 0; i < g_trace.retained_count; i++) {
+        const struct trace_record *r =
+            &g_trace.records[(first + i) % TRACE_CAPACITY];
+        if (r->kind == TRACE_SAMPLE) sample_count++;
+        else if (r->kind != 0u) marker_count++;
+    }
+
+    if (marker_count > TRACE_STORE_MAX_RECORDS) {
+        uint32_t skip = marker_count - TRACE_STORE_MAX_RECORDS;
+        for (i = 0; i < g_trace.retained_count; i++) {
+            const struct trace_record *r =
+                &g_trace.records[(first + i) % TRACE_CAPACITY];
+            if (r->kind != TRACE_SAMPLE && r->kind != 0u) {
+                if (marker_seen++ >= skip) selected[out++] = (uint16_t)i;
+            }
+        }
+        return out;
+    }
+
+    sample_quota = TRACE_STORE_MAX_RECORDS - marker_count;
+    if (sample_quota > sample_count) sample_quota = sample_count;
+
+    for (i = 0; i < g_trace.retained_count; i++) {
+        const struct trace_record *r =
+            &g_trace.records[(first + i) % TRACE_CAPACITY];
+        if (r->kind == TRACE_SAMPLE) {
+            int keep = 0;
+            if (sample_quota >= sample_count) keep = 1;
+            else if (sample_quota == 1u) keep = (sample_seen == sample_count / 2u);
+            else if (sample_quota > 1u) {
+                uint32_t bucket = (sample_seen * (sample_quota - 1u)
+                                  + (sample_count - 1u) / 2u) / (sample_count - 1u);
+                uint32_t previous = sample_seen == 0u ? 0u
+                    : ((sample_seen - 1u) * (sample_quota - 1u)
+                       + (sample_count - 1u) / 2u) / (sample_count - 1u);
+                keep = (sample_seen == 0u || bucket != previous);
+            }
+            if (keep && out < TRACE_STORE_MAX_RECORDS) selected[out++] = (uint16_t)i;
+            sample_seen++;
+        } else if (r->kind != 0u) {
+            selected[out++] = (uint16_t)i;
+            marker_seen++;
+        }
+    }
+    return out;
 }
 
 static int readback_crc(uint32_t base, uint32_t length, uint32_t *result)
@@ -100,22 +161,25 @@ static int readback_crc(uint32_t base, uint32_t length, uint32_t *result)
 int trace_save(void)
 {
     uint32_t header[16], page[16], crc = 0xFFFFFFFFu;
-    uint32_t count = g_trace.retained_count;
-    uint32_t first, i, j, page_no, total_bytes, data_pages;
+    uint16_t selected[TRACE_STORE_MAX_RECORDS];
+    uint32_t count, first, i, j, page_no, total_bytes, data_pages;
     unsigned slot, row;
     uint32_t sequence;
 
-    if (count == 0u || g_trace.write_count == g_last_saved_write_count) return 0;
-    if (count > TRACE_STORE_MAX_RECORDS) count = TRACE_STORE_MAX_RECORDS;
+    if (g_trace.retained_count == 0u || g_trace.write_count == g_last_saved_write_count) return 0;
 
-    /* Keep only the newest records: getting a small usable trace is the priority. */
-    first = g_trace.write_count - count;
+    /* Start with the oldest record still present in the RAM ring, not the newest
+     * 80 records. Markers are mandatory; SAMPLEs fill the remaining flash budget. */
+    first = g_trace.write_count - g_trace.retained_count;
+    count = select_records(first, selected);
+    if (count == 0u || count > TRACE_STORE_MAX_RECORDS) return 0;
+
     total_bytes = count * (uint32_t)sizeof(struct trace_record);
     data_pages = (total_bytes + NVM_PAGE_SIZE - 1u) / NVM_PAGE_SIZE;
 
-    /* Compute the chronological stream CRC before touching flash. */
+    /* Compute CRC over the exact selected chronological stream before flash I/O. */
     for (i = 0; i < total_bytes; i++)
-        crc = crc32_update(crc, (uint8_t)record_byte(i, first));
+        crc = crc32_update(crc, (uint8_t)selected_record_byte(i, first, selected));
     crc ^= 0xFFFFFFFFu;
 
     find_next_slot(&slot, &sequence);
@@ -125,15 +189,15 @@ int trace_save(void)
         if (!nvm_trace_erase_row(slot_base(slot) + row * NVM_ROW_SIZE)) return 0;
     }
 
-    /* Program the chronological ring contents, one complete 64-byte page
-     * at a time. Unused tail bytes remain erased (0xFF). */
+    /* Program selected records, one complete 64-byte page at a time.
+     * Unused tail bytes remain erased (0xFF). */
     for (page_no = 0; page_no < data_pages; page_no++) {
         for (j = 0; j < 16; j++) page[j] = 0xFFFFFFFFu;
         for (j = 0; j < NVM_PAGE_SIZE; j++) {
             uint32_t offset = page_no * NVM_PAGE_SIZE + j;
-            if (offset < total_bytes) {
-                ((uint8_t *)page)[j] = (uint8_t)record_byte(offset, first);
-            }
+            if (offset < total_bytes)
+                ((uint8_t *)page)[j] =
+                    (uint8_t)selected_record_byte(offset, first, selected);
         }
         if (!nvm_trace_write(slot_base(slot) + TRACE_STORE_HEADER_SIZE
                              + page_no * NVM_PAGE_SIZE, page, 16u)) return 0;
