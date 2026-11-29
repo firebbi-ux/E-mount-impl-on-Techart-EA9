@@ -1838,6 +1838,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	if (outcome != SERVO_OK || !scan_started || g_scan_wait_end) {
 		/* A failed, motionless, or window-incomplete sweep is not a
 		 * completed Scan.  Never send 0x30 / 1F 00 for it. */
+		g_scan_wait_end = 0;
 		em_set_scan_state(EM_SCAN_IDLE);
 		focus_report_cut(EM_OP_SCAN, 0);
 		return;
