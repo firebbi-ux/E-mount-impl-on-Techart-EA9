@@ -49,6 +49,7 @@
 #include "trail.h"
 #include "vdd.h"
 #include "trace.h"
+#include "scan_progress.h"
 
 #define MOTOR_PAGE0     28u
 #define TRACE_PAGE0     24u
@@ -302,8 +303,7 @@ static uint8_t g_moving;
 static int32_t g_move_target;
 static int8_t  g_move_dir;
 /* Scan phase 0x20 is emitted only after the encoder confirms sweep motion. */
-static int32_t g_scan_sweep_start;
-static uint8_t g_scan_wait_motion;
+static struct scan_progress g_scan_progress;
 /* The running Move leg owes no 1D 00: it is a message 0x34 move, or its 0x04
  * Move was taken over by one and has been answered already (focus_retarget). */
 static uint8_t g_leg_silent;
@@ -575,12 +575,18 @@ static void pump(int32_t pos)
 	if (g_homed) {
 		focus_report_at(pos);
 	}
-	/* 0x10 means accepted; 0x20 means the sweep is physically underway.
-	 * Do not announce the latter while the motor is still breaking away. */
-	if (g_scan_wait_motion && g_moving
-	    && (pos - g_scan_sweep_start) * g_move_dir >= 8) {
-		g_scan_wait_motion = 0;
-		em_scan_sweeping();
+	/* Scan phase changes follow encoder-confirmed travel, not the servo
+	 * target or the end of its run-out. */
+	{
+		uint8_t scan_events = scan_progress_update(&g_scan_progress,
+		                                           g_moving, pos,
+		                                           g_move_dir);
+		if (scan_events & SCAN_PROGRESS_MOTION) {
+			em_scan_sweeping();
+		}
+		if (scan_events & SCAN_PROGRESS_COMPLETE) {
+			em_scan_finish();
+		}
 	}
 	em_poll();
 	m34_deadline();
@@ -1668,8 +1674,9 @@ static void focus_report_cut(uint8_t running, uint8_t drive_param)
 
 static void focus_scan(const struct em_focus_cmd *c)
 {
-	int32_t first, second, dir, start, finish, v, runup, runout;
-	uint8_t outcome, scan_started;
+	int32_t first, second, dir, start, finish, window_end, v, runup, runout;
+	int8_t sweep_dir;
+	uint8_t outcome, scan_started, scan_finished;
 
 	/* The sweep speed.  The speed code is a distance PER BODY FRAME
 	 * (Yongnuo 50 DF FUN_0800a3f0): rec[4] & 0x7F units, in defocus units
@@ -1794,32 +1801,36 @@ static void focus_scan(const struct em_focus_cmd *c)
 		return;
 	}
 
-	/* Leg 2: the sweep, at speed v, braking with the ordinary profile --
-	 * early, inside the run-out -- so it stops at the target instead of
-	 * overrunning it into the close-focus stop. */
+	/* Leg 2: the sweep, at speed v.  Track the far edge of the optical
+	 * window separately from `finish`, which includes the braking run-out.
+	 * If the nearer-end flag reversed the leg, the window exits at `first`. */
+	sweep_dir = (finish > start) ? 1 : -1;
+	window_end = (sweep_dir == dir) ? second : first;
 	em_scan_launch();
-	g_scan_sweep_start = abs_encoder_track();
-	g_scan_wait_motion = 1;
+	scan_progress_begin(&g_scan_progress, abs_encoder_track(),
+	                    window_end, sweep_dir);
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
 	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg);
-	scan_started = (uint8_t)!g_scan_wait_motion;
-	g_scan_wait_motion = 0;
+	scan_started  = (uint8_t)!g_scan_progress.wait_motion;
+	scan_finished = (uint8_t)!g_scan_progress.wait_end;
+	scan_progress_clear(&g_scan_progress);
 	if (g_last_op == EM_OP_DRIVE) {
 		focus_drive_end(outcome);       /* a Drive took the sweep over */
 		return;
 	}
 
-	if (outcome != SERVO_OK || !scan_started) {
-		/* A failed or motionless sweep is not a completed Scan.  In particular, never
-		 * send 0x30 / 1F 00 for a stalled or timed-out servo leg. */
+	if (!scan_started || !scan_finished) {
+		/* A failed, motionless, or window-incomplete sweep is not done.
+		 * A completed optical window remains complete even if the servo's
+		 * subsequent run-out leg times out. */
 		em_set_scan_state(EM_SCAN_IDLE);
 		focus_report_cut(EM_OP_SCAN, 0);
 		return;
 	}
-	em_scan_finish();               /* 1F 00 follows five frames later */
+	(void)outcome;
 }
 
 /* ------------------------------------------------------------------------
