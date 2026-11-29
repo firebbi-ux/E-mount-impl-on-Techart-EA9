@@ -6,6 +6,7 @@ on:
       - af-s-timing-trace
       - safety-candidate-worker-tests
       - af-s-scan-coordinate-fix
+      - af-s-scan-tolerance8-settle20
   pull_request:
     branches:
       - af-s-timing-trace
