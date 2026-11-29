@@ -1,7 +1,7 @@
 name: TRACE host tests
 on:
   push:
-    branches: [af-s-timing-trace, safety-candidate-worker-tests]
+    branches: [af-s-timing-trace, safety-candidate-worker-tests, af-s-scan-coordinate-fix]
   pull_request:
     branches: [af-s-timing-trace]
   workflow_dispatch:
