@@ -1759,6 +1759,10 @@ static void focus_scan(const struct em_focus_cmd *c)
 	} else if (finish > FOCUS_TRAVEL_COUNTS) {
 		finish = FOCUS_TRAVEL_COUNTS;
 	}
+	/* The nearer-end option may reverse the sweep relative to the decoded
+	 * endpoint order.  All approach offsets and progress checks use the
+	 * actual, post-clamp sweep direction. */
+	sweep_dir = (finish > start) ? 1 : -1;
 
 	/* 0x00 through the approach: the sweep has not launched yet. */
 	scan_progress_clear(&g_scan_progress);
@@ -1776,7 +1780,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * of a point SCAN_APPROACH_TOL beyond the run-up point, away from the
 	 * window -- so the band never reaches into the run-up, whichever way
 	 * this leg travels. */
-	start -= dir * SCAN_APPROACH_TOL;
+	start -= sweep_dir * SCAN_APPROACH_TOL;
 	if (start < 0) {
 		start = 0;
 	} else if (start > FOCUS_TRAVEL_COUNTS) {
@@ -1805,7 +1809,6 @@ static void focus_scan(const struct em_focus_cmd *c)
 	/* Leg 2: the sweep, at speed v.  Track the far edge of the optical
 	 * window separately from `finish`, which includes the braking run-out.
 	 * If the nearer-end flag reversed the leg, the window exits at `first`. */
-	sweep_dir = (finish > start) ? 1 : -1;
 	window_end = (sweep_dir == dir) ? second : first;
 	em_scan_launch();
 	scan_progress_begin(&g_scan_progress, abs_encoder_track(),
