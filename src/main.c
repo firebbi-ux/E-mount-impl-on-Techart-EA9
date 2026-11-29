@@ -461,8 +461,8 @@ static const struct servo_cfg STOCK = {
 	.duty_floor = 200,        /* below it, zero -- see servo.h */
 	.duty_max   = MOVE_DUTY,
 
-	.tolerance     = 12,
-	.settle_counts = 40,
+	.tolerance     = 8,
+	.settle_counts = 20,
 	.aim_ahead     = 0,       /* zero at this profile speed; see servo.h */
 	.noise     = 8,
 	.stall_ms  = 300,         /* must outlast the integral's climb */
