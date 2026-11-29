@@ -1654,6 +1654,7 @@ int main(void)
 			}
 			if (k == 3) {
 				em_scan_finish();
+				em_scan_servo_stopped();
 			}
 			before = sent_n;
 			host_frame_sync();
@@ -1664,23 +1665,31 @@ int main(void)
 			}
 		}
 
-		/* 1F 00 five frames after the byte returned to 0x00, and only
-		 * once.  Frame 4 above was the return; count on from there. */
+		/* The legacy five-frame deadline still applies, but the event
+		 * cannot leave until 60 ms after the servo-stop notification. */
 		for (k = 0; k < 8; k++) {
 			before = sent_n;
 			host_frame_sync();
 			em_poll();
 			if (sent_len[before + 1] > EM06_LEN_IDLE
 			    && sent[before + 1][0x2D] == EM_REC_SCAN) {
-				if (ev_frame) {
-					fail("1F 00 sent twice");
-				}
-				ev_frame = k + 6;
+				fail("1F 00 escaped before the 60 ms post-stop guard");
 			}
 		}
-		if (ev_frame != 9) {
-			fail("1F 00 came %u frames after the return to idle, "
-			     "expected 5", ev_frame ? ev_frame - 4 : 0);
+		host_millis += 59;
+		before = sent_n;
+		host_frame_sync(); em_poll();
+		if (sent_len[before + 1] > EM06_LEN_IDLE
+		    && sent[before + 1][0x2D] == EM_REC_SCAN) {
+			fail("1F 00 escaped at 59 ms after servo stop");
+		}
+		host_millis += 1;
+		before = sent_n;
+		host_frame_sync(); em_poll();
+		if (sent_len[before + 1] <= EM06_LEN_IDLE
+		    || sent[before + 1][0x2D] != EM_REC_SCAN
+		    || sent[before + 1][0x2E] != 0x00u) {
+			fail("1F 00 was not sent on the first status frame at or after 60 ms");
 		}
 
 		/* A new instruction cancels a pending 1F 00. */
@@ -1690,6 +1699,8 @@ int main(void)
 			host_frame_sync(); em_poll();
 		}
 		em_set_scan_state(EM_SCAN_IDLE);
+		em_scan_servo_stopped();
+		host_millis += 60;
 		for (k = 0; k < 8; k++) {
 			before = sent_n;
 			host_frame_sync();
