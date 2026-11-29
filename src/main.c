@@ -1761,6 +1761,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	}
 
 	/* 0x00 through the approach: the sweep has not launched yet. */
+	scan_progress_clear(&g_scan_progress);
 	em_set_scan_state(EM_SCAN_IDLE);
 
 	/* Leg 1: get to the run-up point, fast.  focus_run is blocking, so the
