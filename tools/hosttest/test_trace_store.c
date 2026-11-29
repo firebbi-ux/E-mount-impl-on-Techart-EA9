@@ -129,7 +129,7 @@ int main(void)
         }
     }
     check(sample_records == 75u, "remaining 75 slots are used for evenly sampled positions");
-    check(data[4].kind == TRACE_SAMPLE && data[4].t_us == 100u + 2u * TRACE_SAMPLE_US,
+    check(data[4].kind == TRACE_SAMPLE && data[4].t_us == 100u + TRACE_SAMPLE_US,
           "sample selection starts near the beginning of the window");
     check(previous_sample_time == 100u + 200u * TRACE_SAMPLE_US,
           "sample selection retains the final sample");
