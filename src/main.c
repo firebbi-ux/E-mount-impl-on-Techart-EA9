@@ -415,7 +415,7 @@ enum { RST_END_TIMEOUT, RST_END_STILL, RST_END_STOP, RST_END_REVERSED };
 static const struct servo_cfg STOCK = {
 	/* Profile: v = remaining / 42 ms, the worst measured stopping distance
 	 * per count/ms, so friction alone can always stop it. */
-	.stop_ms   = 50,
+	.stop_ms   = 70,
 	/* 25 counts/ms.  The stock's staircase tops out at 22.7 and the
 	 * mechanism will do 61 at 65% duty, so this is deliberately near the
 	 * stock's own working speed rather than near the hardware's limit --
