@@ -211,9 +211,14 @@ $(TARGET).bin: $(TARGET).elf
 
 # The responder, compiled for the host and driven through scripted body
 # traffic.  It compiles src/emount.c unmodified, so what passes here is the
-# code that ships -- see tools/hosttest/.
+# code that ships -- see tools/hosttest/.  Scan progress is a pure helper used
+# by main.c and compiled directly here so its encoder/state transitions are
+# covered independently of the hardware main loop.
 hosttest:
 	@mkdir -p $(HOSTTEST)
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -O1 -Isrc \
+	  tools/hosttest/test_scan_progress.c -o $(HOSTTEST)/test_scan_progress
+	@$(HOSTTEST)/test_scan_progress
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -O1 -Itools/hosttest -Isrc \
 	  tools/hosttest/test_emount.c tools/hosttest/shim.c \
 	  src/emount.c src/emount_packets.c src/optical_file.c -o $(HOSTTEST)/test_emount
