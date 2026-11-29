@@ -5,6 +5,7 @@ on:
     branches:
       - af-s-timing-trace
       - safety-candidate-worker-tests
+      - af-s-scan-coordinate-fix
   pull_request:
     branches:
       - af-s-timing-trace
