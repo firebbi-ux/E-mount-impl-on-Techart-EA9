@@ -1843,6 +1843,11 @@ static void focus_scan(const struct em_focus_cmd *c)
 		focus_report_cut(EM_OP_SCAN, 0);
 		return;
 	}
+
+	/* Do not release the final 1F 00 acknowledgement until the sweep servo
+	 * has stopped and a further 60 ms has elapsed.  The 0x30 -> 0x00 progress
+	 * sequence remains tied to the optical window boundary in pump(). */
+	em_scan_servo_stopped();
 	(void)outcome;
 }
 
