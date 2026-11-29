@@ -1398,7 +1398,7 @@ static uint8_t focus_drive_absorb(const struct em_focus_cmd *c)
 		return 0;
 	}
 	if (g_last_op == EM_OP_SCAN) {
-		g_scan_wait_motion = 0;
+		scan_progress_clear(&g_scan_progress);
 		em_set_scan_state(EM_SCAN_IDLE);
 		em_post_event(EM_REC_SCAN, 0x00u);
 	} else {
