@@ -415,7 +415,7 @@ enum { RST_END_TIMEOUT, RST_END_STILL, RST_END_STOP, RST_END_REVERSED };
 static const struct servo_cfg STOCK = {
 	/* Profile: v = remaining / 42 ms, the worst measured stopping distance
 	 * per count/ms, so friction alone can always stop it. */
-	.stop_ms   = 30,
+	.stop_ms   = 50,
 	/* 25 counts/ms.  The stock's staircase tops out at 22.7 and the
 	 * mechanism will do 61 at 65% duty, so this is deliberately near the
 	 * stock's own working speed rather than near the hardware's limit --
@@ -1708,7 +1708,8 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * a run-out that long keeps the whole window at constant speed.  The
 	 * run-up is the same length: the driven time constant (26 ms) is close
 	 * to stop_ms, so reaching speed takes about as far. */
-	runout = v * (int32_t)STOCK.stop_ms / 1000;
+	/* Keep the optical run-up/run-out geometry at the proven 30 ms baseline. */
+	runout = v * 30 / 1000;
 	runup  = runout;
 	if (runout < SCAN_RUNOUT_COUNTS) {
 		runout = SCAN_RUNOUT_COUNTS;
@@ -1822,6 +1823,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
+	g_live_cfg.stop_ms  = 30;  /* preserve the original sweep braking profile */
 	/* AF-S Scan parameter candidate: tighten sweep arrival and settled bands.
 	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
 	g_live_cfg.tolerance = 8;
@@ -1843,11 +1845,6 @@ static void focus_scan(const struct em_focus_cmd *c)
 		focus_report_cut(EM_OP_SCAN, 0);
 		return;
 	}
-
-	/* Do not release the final 1F 00 acknowledgement until the sweep servo
-	 * has stopped and a further 60 ms has elapsed.  The 0x30 -> 0x00 progress
-	 * sequence remains tied to the optical window boundary in pump(). */
-	em_scan_servo_stopped();
 	(void)outcome;
 }
 
