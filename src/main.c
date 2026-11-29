@@ -303,7 +303,10 @@ static int32_t g_move_target;
 static int8_t  g_move_dir;
 /* Scan phase 0x20 is emitted only after the encoder confirms sweep motion. */
 static int32_t g_scan_sweep_start;
+static int32_t g_scan_sweep_end;
+static int8_t  g_scan_sweep_dir;
 static uint8_t g_scan_wait_motion;
+static uint8_t g_scan_wait_end;
 /* The running Move leg owes no 1D 00: it is a message 0x34 move, or its 0x04
  * Move was taken over by one and has been answered already (focus_retarget). */
 static uint8_t g_leg_silent;
@@ -581,6 +584,13 @@ static void pump(int32_t pos)
 	    && (pos - g_scan_sweep_start) * g_move_dir >= 8) {
 		g_scan_wait_motion = 0;
 		em_scan_sweeping();
+	}
+	/* 0x30 marks the far edge of the measured window, not the end of
+	 * the run-out used to brake beyond it. */
+	if (g_scan_wait_end && !g_scan_wait_motion && g_moving
+	    && (pos - g_scan_sweep_end) * g_scan_sweep_dir >= 0) {
+		g_scan_wait_end = 0;
+		em_scan_finish();
 	}
 	em_poll();
 	m34_deadline();
@@ -1393,6 +1403,7 @@ static uint8_t focus_drive_absorb(const struct em_focus_cmd *c)
 	}
 	if (g_last_op == EM_OP_SCAN) {
 		g_scan_wait_motion = 0;
+		g_scan_wait_end = 0;
 		em_set_scan_state(EM_SCAN_IDLE);
 		em_post_event(EM_REC_SCAN, 0x00u);
 	} else {
@@ -1668,7 +1679,7 @@ static void focus_report_cut(uint8_t running, uint8_t drive_param)
 
 static void focus_scan(const struct em_focus_cmd *c)
 {
-	int32_t first, second, dir, start, finish, v, runup, runout;
+	int32_t first, second, dir, start, finish, scan_end, v, runup, runout;
 	uint8_t outcome, scan_started;
 
 	/* The sweep speed.  The speed code is a distance PER BODY FRAME
@@ -1725,9 +1736,10 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * window.  Where the window reaches a travel end there is no room for
 	 * them and the clamp below cuts them short; the sweep then slows over
 	 * the last part of the window rather than running into the stop. */
-	dir    = (second > first) ? 1 : -1;
-	start  = first  - dir * runup;
-	finish = second + dir * runout;
+	dir      = (second > first) ? 1 : -1;
+	scan_end = second;
+	start    = first  - dir * runup;
+	finish   = second + dir * runout;
 
 	/* Bit 3 (endpoint form): start from whichever end is nearer. */
 	if (!(c->scan_flags & 0x01u) && (c->scan_flags & 0x08u)) {
@@ -1738,9 +1750,16 @@ static void focus_scan(const struct em_focus_cmd *c)
 		if (df < ds) {
 			int32_t t = start;
 
-			start  = finish;
-			finish = t;
+			start    = finish;
+			finish   = t;
+			scan_end = first;
+			dir      = -dir;
 		}
+	}
+	if (scan_end < 0) {
+		scan_end = 0;
+	} else if (scan_end > FOCUS_TRAVEL_COUNTS) {
+		scan_end = FOCUS_TRAVEL_COUNTS;
 	}
 	if (start < 0) {
 		start = 0;
@@ -1799,7 +1818,10 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * overrunning it into the close-focus stop. */
 	em_scan_launch();
 	g_scan_sweep_start = abs_encoder_track();
+	g_scan_sweep_end   = scan_end;
+	g_scan_sweep_dir   = (finish > start) ? 1 : -1;
 	g_scan_wait_motion = 1;
+	g_scan_wait_end    = 1;
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
@@ -1808,18 +1830,18 @@ static void focus_scan(const struct em_focus_cmd *c)
 	scan_started = (uint8_t)!g_scan_wait_motion;
 	g_scan_wait_motion = 0;
 	if (g_last_op == EM_OP_DRIVE) {
+		g_scan_wait_end = 0;
 		focus_drive_end(outcome);       /* a Drive took the sweep over */
 		return;
 	}
 
-	if (outcome != SERVO_OK || !scan_started) {
-		/* A failed or motionless sweep is not a completed Scan.  In particular, never
-		 * send 0x30 / 1F 00 for a stalled or timed-out servo leg. */
+	if (outcome != SERVO_OK || !scan_started || g_scan_wait_end) {
+		/* A failed, motionless, or window-incomplete sweep is not a
+		 * completed Scan.  Never send 0x30 / 1F 00 for it. */
 		em_set_scan_state(EM_SCAN_IDLE);
 		focus_report_cut(EM_OP_SCAN, 0);
 		return;
 	}
-	em_scan_finish();               /* 1F 00 follows five frames later */
 }
 
 /* ------------------------------------------------------------------------
