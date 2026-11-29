@@ -96,7 +96,7 @@ static uint32_t selected_record_byte(uint32_t logical_byte, uint32_t first,
 static uint32_t select_records(uint32_t first, uint16_t selected[TRACE_STORE_MAX_RECORDS])
 {
     uint32_t i, marker_count = 0u, sample_count = 0u;
-    uint32_t marker_seen = 0u, sample_seen = 0u, sample_quota, out = 0u;
+    uint32_t marker_seen = 0u, sample_seen = 0u, sample_kept = 0u, sample_quota, out = 0u;
 
     for (i = 0; i < g_trace.retained_count; i++) {
         const struct trace_record *r =
@@ -127,15 +127,15 @@ static uint32_t select_records(uint32_t first, uint16_t selected[TRACE_STORE_MAX
             int keep = 0;
             if (sample_quota >= sample_count) keep = 1;
             else if (sample_quota == 1u) keep = (sample_seen == sample_count / 2u);
-            else if (sample_quota > 1u) {
-                uint32_t bucket = (sample_seen * (sample_quota - 1u)
-                                  + (sample_count - 1u) / 2u) / (sample_count - 1u);
-                uint32_t previous = sample_seen == 0u ? 0u
-                    : ((sample_seen - 1u) * (sample_quota - 1u)
-                       + (sample_count - 1u) / 2u) / (sample_count - 1u);
-                keep = (sample_seen == 0u || bucket != previous);
+            else if (sample_quota > 1u && sample_kept < sample_quota) {
+                uint32_t target = (sample_kept * (sample_count - 1u)
+                                  + (sample_quota - 1u) / 2u) / (sample_quota - 1u);
+                keep = (sample_seen == target);
             }
-            if (keep && out < TRACE_STORE_MAX_RECORDS) selected[out++] = (uint16_t)i;
+            if (keep && out < TRACE_STORE_MAX_RECORDS) {
+                selected[out++] = (uint16_t)i;
+                sample_kept++;
+            }
             sample_seen++;
         } else if (r->kind != 0u) {
             selected[out++] = (uint16_t)i;
