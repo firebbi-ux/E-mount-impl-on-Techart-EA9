@@ -169,7 +169,7 @@ class SafetyTests(unittest.TestCase):
                 super().send(payload)
 
         image = bytearray((i * 11 + 5) & 0xff for i in range(150))
-        image[:8] = (0x20001690).to_bytes(4, "little") + (0x00006145).to_bytes(4, "little")
+        image[:8] = (0x20001690).to_bytes(4, "little") + (ea9_safety.APP_BASE + 0x41).to_bytes(4, "little")
         image = bytes(image)
         dev = ProtocolFake()
         seen_progress = []
@@ -202,7 +202,7 @@ class SafetyTests(unittest.TestCase):
                 self.started = tuple(version)
         dev = ProtocolFake(fail_at=2)
         image = bytearray(b"firmware")
-        image[:8] = (0x20001690).to_bytes(4, "little") + (0x00006145).to_bytes(4, "little")
+        image[:8] = (0x20001690).to_bytes(4, "little") + (ea9_safety.APP_BASE + 0x41).to_bytes(4, "little")
         with self.assertRaisesRegex(TimeoutError, "ACKs"):
             ea9_safety.flash_application_image(dev, bytes(image), (2, 4, 1))
         self.assertEqual(len(dev.sent), 3)
