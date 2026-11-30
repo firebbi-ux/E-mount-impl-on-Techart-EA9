@@ -487,8 +487,8 @@ static const struct servo_cfg STOCK = {
 	.end_lo      = 0,
 	.end_hi      = FOCUS_TRAVEL_COUNTS,
 
-	/* 移植官方 1.8.0 核心机制：到位后主动闭环保持 80ms 锁死过冲 */
-	.hold_ms     = 80,
+	/* 移植官方 1.8.0 核心机制：到位后主动闭环保持 150ms 锁死过冲 */
+	.hold_ms     = 150,// 给定 150ms 的闭环主动死锁保压期，彻底消灭断电回弹
 };
 
 static uint16_t g_home_trace[SERVO_TRACE_N];
