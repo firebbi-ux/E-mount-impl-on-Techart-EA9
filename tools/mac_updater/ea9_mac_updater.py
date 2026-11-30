@@ -355,11 +355,9 @@ class LensConfigWorker(QThread):
 
                 at = cfgblock.find(current)
                 block = cfgblock.pack(self.hw_version, self.slots)
-                patched = bytearray(current)
-                patched[at:at + cfgblock.SIZE] = block
-                patched = bytes(patched)
-                if patched[:at] != current[:at] or patched[at + cfgblock.SIZE:] != current[at + cfgblock.SIZE:]:
-                    raise ValueError("Non-configuration application bytes changed during patching")
+                patched = ea9_safety.patch_application_configuration(
+                    current, at, block
+                )
                 if patched[at:at + cfgblock.SIZE] != block:
                     raise ValueError("Lens configuration block verification failed")
 
