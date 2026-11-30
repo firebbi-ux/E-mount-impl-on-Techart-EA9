@@ -308,6 +308,91 @@ class FlashWorker(QThread):
             self.finished.emit(False, err_msg)
 
 
+class LensConfigWorker(QThread):
+    """Read the current app twice, patch only CfgAnchor, then restore that image."""
+    progress = Signal(int, str)
+    finished = Signal(bool, str)
+
+    def __init__(self, path, hw_version, slots, declare_ver, zh):
+        super().__init__()
+        self.path = path
+        self.hw_version = hw_version
+        self.slots = slots
+        self.declare_ver = declare_ver
+        self.zh = zh
+
+    def _read_app(self, dev):
+        data = bytearray()
+        for address in range(ea9_safety.APP_BASE, ea9_safety.APP_END, REPORT_LEN):
+            chunk = dev.read_at(address)
+            if chunk is None or len(chunk) != REPORT_LEN:
+                raise IOError(f"Incomplete application READ at 0x{address:05x}")
+            data.extend(chunk)
+        if len(data) != ea9_safety.APP_SIZE:
+            raise IOError("Application readback length is incomplete")
+        return bytes(data)
+
+    def run(self):
+        try:
+            with HidBootloader(self.path) as dev:
+                self.progress.emit(0, (
+                    "正在读取当前应用区两次，确认固件内容稳定…"
+                    if self.zh else
+                    "Reading the current application twice to confirm stable contents..."
+                ))
+                current = self._read_app(dev)
+                second = self._read_app(dev)
+                if current != second:
+                    raise IOError("Current application changed between independent reads")
+
+                initial_sp = int.from_bytes(current[0:4], "little")
+                reset_vector = int.from_bytes(current[4:8], "little")
+                reset_address = reset_vector & ~1
+                if not (0x20000000 < initial_sp <= 0x20004000 and initial_sp % 4 == 0):
+                    raise ValueError("Current application has an invalid SAMD21 stack pointer")
+                if not (reset_vector & 1 and ea9_safety.APP_BASE <= reset_address < ea9_safety.APP_END):
+                    raise ValueError("Current application has an invalid SAMD21 reset vector")
+
+                at = cfgblock.find(current)
+                block = cfgblock.pack(self.hw_version, self.slots)
+                patched = bytearray(current)
+                patched[at:at + cfgblock.SIZE] = block
+                patched = bytes(patched)
+                if patched[:at] != current[:at] or patched[at + cfgblock.SIZE:] != current[at + cfgblock.SIZE:]:
+                    raise ValueError("Non-configuration application bytes changed during patching")
+                if patched[at:at + cfgblock.SIZE] != block:
+                    raise ValueError("Lens configuration block verification failed")
+
+                old_digest = hashlib.sha256(current).hexdigest()
+                new_digest = hashlib.sha256(patched).hexdigest()
+                self.progress.emit(5, (
+                    f"配置块位于应用区偏移 0x{at:05X}；原镜像 SHA-256：{old_digest[:16]}…；"
+                    f"更新后：{new_digest[:16]}…"
+                    if self.zh else
+                    f"CfgAnchor at app offset 0x{at:05X}; current image SHA-256: {old_digest[:16]}…; "
+                    f"patched: {new_digest[:16]}…"
+                ))
+                # The bootloader accepts only a sequential app-region stream.
+                # The payload comes from this device; all bytes outside CfgAnchor
+                # are byte-identical. No bundled or selected firmware is used.
+                ea9_safety.start_and_restore_application_region(
+                    dev, patched, self.declare_ver,
+                    lambda pct: self.progress.emit(5 + pct * 95 // 100, (
+                        f"只更新镜头配置（应用区数据流）… {pct}%"
+                        if self.zh else f"Updating lens configuration (application stream)... {pct}%"
+                    ))
+                )
+            self.finished.emit(True, (
+                "镜头配置更新完成：应用区数据流全部收到 ACK。镜像来自设备当前固件，CfgAnchor 以外的应用字节保持逐字节不变；引导区和 TRACE 日志区未写入。未执行写后回读验证。"
+                if self.zh else
+                "Lens configuration update completed; every application DATA packet received an ACK. The image came from the connected device; every byte outside CfgAnchor was preserved exactly. Bootloader and TRACE LOG were not written. No post-write readback was performed."
+            ))
+        except (Exception, SystemExit) as e:
+            self.finished.emit(False, (
+                f"镜头配置更新失败：{e}" if self.zh else f"Lens configuration update failed: {e}"
+            ))
+
+
 class RestoreWorker(QThread):
     progress = Signal(int, str)
     finished = Signal(bool, str)
@@ -630,6 +715,17 @@ class MainWindow(QMainWindow):
         primary_row = QHBoxLayout()
         primary_row.setContentsMargins(0, 8, 0, 4)
         primary_row.addStretch()
+        self.write_config_only_btn = QPushButton()
+        self.write_config_only_btn.setEnabled(False)
+        self.write_config_only_btn.setMinimumHeight(42)
+        self.write_config_only_btn.setStyleSheet(
+            "QPushButton { background-color: #287d70; color: white; "
+            "font-weight: 600; border: 1px solid #39988a; border-radius: 7px; padding: 8px 18px; } "
+            "QPushButton:hover { background-color: #359487; } "
+            "QPushButton:disabled { background-color: #526477; color: #c0c8d0; }"
+        )
+        self.write_config_only_btn.clicked.connect(self.on_write_lens_config)
+        primary_row.addWidget(self.write_config_only_btn, 0, Qt.AlignCenter)
         self.write_lens_btn = QPushButton()
         self.write_lens_btn.setEnabled(False)
         self.write_lens_btn.setMinimumHeight(42)
@@ -641,7 +737,7 @@ class MainWindow(QMainWindow):
             "QPushButton:hover { background-color: #3489e4; } "
             "QPushButton:disabled { background-color: #526477; color: #c0c8d0; }"
         )
-        self.write_lens_btn.clicked.connect(self.on_write_lens_config)
+        self.write_lens_btn.clicked.connect(self.on_write_builtin_firmware_and_lens_config)
         primary_row.addWidget(self.write_lens_btn, 0, Qt.AlignCenter)
         primary_row.addStretch()
         lay.addLayout(primary_row)
@@ -817,6 +913,9 @@ class MainWindow(QMainWindow):
         self.load_lens_btn.setText(self._t("Open lens configuration file", "打开镜头配置文件"))
         self.save_lens_btn.setText(self._t("Save lens configuration file", "保存镜头配置文件"))
         self.restore_btn.setText(self._t("Restore firmware from backup", "从备份恢复固件"))
+        self.write_config_only_btn.setText(self._t(
+            "Write lens configuration only", "只写入镜头配置"
+        ))
         self.write_lens_btn.setText(self._t(
             "Write bundled firmware + lens configuration", "写入内置固件和镜头配置"
         ))
@@ -904,6 +1003,7 @@ class MainWindow(QMainWindow):
         self.device_ok = False
         self.boot_ver = None
         self.write_lens_btn.setEnabled(False)
+        self.write_config_only_btn.setEnabled(False)
         self.backup_btn.setEnabled(False)
         self.restore_btn.setEnabled(False)
         self._refresh_custom_controls()
@@ -916,6 +1016,7 @@ class MainWindow(QMainWindow):
             self.device_ok = True
             self._refresh_status_text()
             self.write_lens_btn.setEnabled(self.base_image is not None)
+            self.write_config_only_btn.setEnabled(True)
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
             self._refresh_custom_controls()
@@ -1054,6 +1155,7 @@ class MainWindow(QMainWindow):
         self.backup_btn.setEnabled(False)
         self.restore_btn.setEnabled(False)
         self.write_lens_btn.setEnabled(False)
+        self.write_config_only_btn.setEnabled(False)
         self._refresh_custom_controls()
         self.bar.setValue(0)
         self.backup_output_path = output_path
@@ -1073,6 +1175,7 @@ class MainWindow(QMainWindow):
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
             self.write_lens_btn.setEnabled(self.base_image is not None)
+            self.write_config_only_btn.setEnabled(True)
         self._refresh_custom_controls()
         self.status_lbl.setText(msg)
         if ok:
@@ -1197,7 +1300,7 @@ class MainWindow(QMainWindow):
             raise ValueError(self._t("Enter at least one lens focal length.", "请至少配置一支镜头的焦距。"))
         return hw, slots
 
-    def on_write_lens_config(self):
+    def on_write_builtin_firmware_and_lens_config(self):
         if not self.device_ok or not self.seen_path or self.base_image is None or self.busy:
             return
         try:
@@ -1245,15 +1348,80 @@ class MainWindow(QMainWindow):
         if QMessageBox.question(self, self.windowTitle(), prompt,
                                 QMessageBox.Ok | QMessageBox.Cancel) != QMessageBox.Ok:
             return
+        self._start_firmware_write(patched)
+
+    def on_write_lens_config(self):
+        if not self.device_ok or not self.seen_path or self.busy:
+            return
+        try:
+            hw, slots = self._collect_slots()
+        except (ValueError, SystemExit) as e:
+            QMessageBox.warning(self, self.windowTitle(), str(e))
+            return
+        lines = []
+        for i, (mm, name, xpd) in enumerate(slots):
+            if mm:
+                lines.append(
+                    f'{SLOT_APERTURES[i]}: {mm} mm, exit pupil {xpd:g} mm, "{name}"'
+                )
+        detail = "\\n".join(lines)
+        prompt = self._t(
+            "The updater will read the CURRENT application image from this EA9 twice, patch only its CfgAnchor lens block, and stream the application region back. "
+            "The bootloader has no confirmed standalone config-write command, so the whole application region is physically rewritten; all bytes outside CfgAnchor are preserved exactly. "
+            "Neither bundled nor selected custom firmware is used. Bootloader and TRACE LOG are not written. No post-write readback is performed. "
+            "Make a full 128 KiB backup first. Continue?\\n\\n" + detail,
+            "Updater 将从这台 EA9 两次读取当前应用镜像，只修改其中的 CfgAnchor 镜头配置块，再按引导程序协议连续写回应用区。"
+            "由于目前没有确认可用的独立配置写入命令，物理上会重写整个应用区，但 CfgAnchor 以外的每个字节都保持原样。"
+            "不会使用内置固件或自选固件；不写引导区和 TRACE 日志区；写入后不执行回读验证。"
+            "请先完成 128 KiB 完整备份。确认继续？\\n\\n" + detail
+        )
+        if QMessageBox.warning(
+            self, self.windowTitle(), prompt,
+            QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Cancel
+        ) != QMessageBox.Ok:
+            return
         self.busy = True
-        self.write_lens_btn.setEnabled(False)
         self.backup_btn.setEnabled(False)
         self.restore_btn.setEnabled(False)
+        self.write_lens_btn.setEnabled(False)
+        self.write_config_only_btn.setEnabled(False)
+        self.custom_select_btn.setEnabled(False)
+        self.custom_write_btn.setEnabled(False)
         self.bar.setValue(0)
-        self.worker = FlashWorker(self.seen_path, patched, self.declare_ver, self.zh)
-        self.worker.progress.connect(lambda p, msg: (self.bar.setValue(p), self.status_lbl.setText(msg)))
-        self.worker.finished.connect(self.on_done)
-        self.worker.start()
+        self.lens_config_worker = LensConfigWorker(
+            self.seen_path, hw, slots, self.declare_ver, self.zh
+        )
+        self.lens_config_worker.progress.connect(
+            lambda pct, msg: (self.bar.setValue(pct), self.status_lbl.setText(msg))
+        )
+        self.lens_config_worker.finished.connect(self.on_lens_config_done)
+        self.lens_config_worker.start()
+
+    def on_lens_config_done(self, ok, msg):
+        self.busy = False
+        self.status_lbl.setText(msg)
+        if ok:
+            self.bar.setValue(100)
+            self.device_ok = False
+            self.backup_btn.setEnabled(False)
+            self.restore_btn.setEnabled(False)
+            self.write_lens_btn.setEnabled(False)
+            self.write_config_only_btn.setEnabled(False)
+            self._refresh_custom_controls()
+            self.device_lbl.setText(self._t(
+                "Lens configuration updated; unplug and reconnect the adapter.",
+                "镜头配置已更新；请拔下并重新连接转接环。"
+            ))
+            QMessageBox.information(self, self.windowTitle(), msg)
+        else:
+            self.device_ok = False
+            self.seen_path = None
+            self.backup_btn.setEnabled(False)
+            self.restore_btn.setEnabled(False)
+            self.write_lens_btn.setEnabled(False)
+            self.write_config_only_btn.setEnabled(False)
+            self._refresh_custom_controls()
+            QMessageBox.critical(self, self.windowTitle(), msg)
 
     def on_done(self, ok, msg):
         self.busy = False
@@ -1261,6 +1429,7 @@ class MainWindow(QMainWindow):
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
             self.write_lens_btn.setEnabled(self.base_image is not None)
+            self.write_config_only_btn.setEnabled(True)
         self._refresh_custom_controls()
         self.status_lbl.setText(msg)
         if ok:
@@ -1269,6 +1438,7 @@ class MainWindow(QMainWindow):
             self.backup_btn.setEnabled(False)
             self.restore_btn.setEnabled(False)
             self.write_lens_btn.setEnabled(False)
+            self.write_config_only_btn.setEnabled(False)
             self._refresh_custom_controls()
             self.device_lbl.setText(self._t("Firmware written", "固件已写入"))
             QMessageBox.information(self, self.windowTitle(), msg)
@@ -1325,6 +1495,7 @@ class MainWindow(QMainWindow):
         self.backup_btn.setEnabled(False)
         self.restore_btn.setEnabled(False)
         self.write_lens_btn.setEnabled(False)
+        self.write_config_only_btn.setEnabled(False)
         self._refresh_custom_controls()
         self.bar.setValue(0)
         self.restore_worker = RestoreWorker(
@@ -1343,6 +1514,7 @@ class MainWindow(QMainWindow):
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
             self.write_lens_btn.setEnabled(self.base_image is not None)
+            self.write_config_only_btn.setEnabled(True)
         self._refresh_custom_controls()
         if ok:
             self.bar.setValue(100)
