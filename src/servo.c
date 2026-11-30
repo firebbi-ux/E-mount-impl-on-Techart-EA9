@@ -119,10 +119,6 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 	int32_t  duty    = 0;
 	int32_t  boost   = 0;      /* the climbing floor; see servo.h */
 	uint8_t  n_still = 0;      /* consecutive steps meeting the arrival test */
-
-	int32_t  duty    = 0;
-	int32_t  boost   = 0;      /* the climbing floor; see servo.h */
-	uint8_t  n_still = 0;      /* consecutive steps meeting the arrival test */
 	uint32_t t_hold_start = 0; /* Active hold start timestamp */
 	uint8_t  in_hold      = 0;
 
