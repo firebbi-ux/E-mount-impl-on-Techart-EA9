@@ -1363,16 +1363,16 @@ class MainWindow(QMainWindow):
                 lines.append(
                     f'{SLOT_APERTURES[i]}: {mm} mm, exit pupil {xpd:g} mm, "{name}"'
                 )
-        detail = "\\n".join(lines)
+        detail = "\n".join(lines)
         prompt = self._t(
             "The updater will read the CURRENT application image from this EA9 twice, patch only its CfgAnchor lens block, and stream the application region back. "
             "The bootloader has no confirmed standalone config-write command, so the whole application region is physically rewritten; all bytes outside CfgAnchor are preserved exactly. "
             "Neither bundled nor selected custom firmware is used. Bootloader and TRACE LOG are not written. No post-write readback is performed. "
-            "Make a full 128 KiB backup first. Continue?\\n\\n" + detail,
+            "Make a full 128 KiB backup first. Continue?\n\n" + detail,
             "Updater 将从这台 EA9 两次读取当前应用镜像，只修改其中的 CfgAnchor 镜头配置块，再按引导程序协议连续写回应用区。"
             "由于目前没有确认可用的独立配置写入命令，物理上会重写整个应用区，但 CfgAnchor 以外的每个字节都保持原样。"
             "不会使用内置固件或自选固件；不写引导区和 TRACE 日志区；写入后不执行回读验证。"
-            "请先完成 128 KiB 完整备份。确认继续？\\n\\n" + detail
+            "请先完成 128 KiB 完整备份。确认继续？\n\n" + detail
         )
         if QMessageBox.warning(
             self, self.windowTitle(), prompt,
