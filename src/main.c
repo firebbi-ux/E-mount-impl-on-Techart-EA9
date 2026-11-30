@@ -415,7 +415,7 @@ enum { RST_END_TIMEOUT, RST_END_STILL, RST_END_STOP, RST_END_REVERSED };
 static const struct servo_cfg STOCK = {
 	/* Profile: v = remaining / 42 ms, the worst measured stopping distance
 	 * per count/ms, so friction alone can always stop it. */
-	.stop_ms   = 70,
+	.stop_ms   = 30,
 	/* 25 counts/ms.  The stock's staircase tops out at 22.7 and the
 	 * mechanism will do 61 at 65% duty, so this is deliberately near the
 	 * stock's own working speed rather than near the hardware's limit --
@@ -486,6 +486,9 @@ static const struct servo_cfg STOCK = {
 	.ends_settle = 1,
 	.end_lo      = 0,
 	.end_hi      = FOCUS_TRAVEL_COUNTS,
+
+	/* 移植官方 1.8.0 核心机制：到位后主动闭环保持 80ms 锁死过冲 */
+	.hold_ms     = 80,
 };
 
 static uint16_t g_home_trace[SERVO_TRACE_N];
@@ -1799,6 +1802,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	g_live_cfg.stop_ms   = SCAN_APPROACH_STOP_MS;
 	g_live_cfg.tolerance = SCAN_APPROACH_TOL;
 	g_live_cfg.v_arrive  = SCAN_APPROACH_V_ARRIVE;
+	g_live_cfg.hold_ms   = 0; // 明确不保持
 	outcome = focus_run(start, focus_counts_to_em06(start), &g_live_cfg);
 	if (g_last_op == EM_OP_DRIVE) {
 		focus_drive_end(outcome);       /* a Drive took the leg over */
@@ -1828,6 +1832,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
 	g_live_cfg.tolerance = 8;
 	g_live_cfg.settle_counts = 20;
+	g_live_cfg.hold_ms  = 0; // 明确不保持
 	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg);
 	scan_started  = (uint8_t)!g_scan_progress.wait_motion;
 	scan_finished = (uint8_t)!g_scan_progress.wait_end;
