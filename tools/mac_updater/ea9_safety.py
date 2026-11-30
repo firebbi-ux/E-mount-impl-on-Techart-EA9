@@ -111,6 +111,9 @@ def validate_application_image(image):
 def flash_application_image(dev, image, version, progress=None):
     """Run the complete CHECK -> START -> ACK-clocked DATA write protocol."""
     image = validate_application_image(image)
+    # Keep the transfer-padding calculation in this scope: validation returns
+    # the normalized bytes, not an implicit local variable.
+    limit = (len(image) // 1024) * 1024 + 1024
     version = validate_version(version)
     device_version = dev.check()
     dev.start(version)
