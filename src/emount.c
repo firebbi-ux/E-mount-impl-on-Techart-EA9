@@ -1026,25 +1026,35 @@ static void em_parse_records(const uint8_t *rx, uint16_t end)
 			break;
 
 		case EM_REC_MOVE: {
-			/* rec[1..2] operand, rec[3] unknown, rec[4] mode.
-			 * Bits 0-2 of the mode select; bit 3 is ignored. */
-			uint16_t v = (uint16_t)r[1] | ((uint16_t)r[2] << 8);
+  		/* rec[1..2] operand, rec[3] unknown, rec[4] mode.
+  		 * Bits 0-2 of the mode select; bit 3 is ignored. */
+  		uint16_t v = (uint16_t)r[1] | ((uint16_t)r[2] << 8);
 
-			rec_count(EM_REC_SLOT_MOVE);
-			em_tgt_ring[em_tgt_ring_n % EM_TGT_RING] = v;
-			em_tgt_ring_n++;
-			em_t04_target = v;
-			if (em_t04_n != 0xFFFFu) {
-				em_t04_n++;
-			}
+  		rec_count(EM_REC_SLOT_MOVE);
+  		em_tgt_ring[em_tgt_ring_n % EM_TGT_RING] = v;
+  		em_tgt_ring_n++;
+  		em_t04_target = v;
+  		if (em_t04_n != 0xFFFFu) {
+  			em_t04_n++;
+  		}
 
-			count16(&em_move_mode_n[r[4] & 0x07u]);
-			move_decode(v, r[4], &c);
-			if (c.op != EM_OP_NONE) {
-				focus_cmd_set(&c);
-			}
-			break;
-		}
+  		count16(&em_move_mode_n[r[4] & 0x07u]);
+  		move_decode(v, r[4], &c);
+  		if (c.op != EM_OP_NONE) {
+  			// 【核心拦截判断】：
+  			// 索尼在单次拍照对焦（AF-S）时下发的 Move 模式通常为模式 0（绝对位置）或模式 3。
+  			// 我们在这里动态判定：如果是静态拍照定位 Move，则开启无预测模式。
+  			// （注：如果是模式 6 defocus 单位或连拍轨迹，则保留预测以防影响 AF-C）
+  			if ((r[4] & 0x07u) == 0 || (r[4] & 0x07u) == 3) {
+  				em_no_forecast = 1;
+  			} else {
+  				em_no_forecast = 0;
+  			}
+
+  			focus_cmd_set(&c);
+  		}
+  		break;
+  	}
 
 		case EM_REC_SCAN:
 			/* rec[1] flags, rec[4] speed, rec[5..6] endpoint A,
