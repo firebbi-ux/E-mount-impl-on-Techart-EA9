@@ -107,10 +107,10 @@ class SafetyTests(unittest.TestCase):
 
         # 68607 bytes is the largest payload whose rounded transfer plus the
         # final padding report remains entirely below the TRACE LOG boundary.
-        largest = b"\\xA5" * 68607
+        largest = b"\xA5" * 68607
         self.assertEqual(ea9_safety.validate_application_image(largest), largest)
         with self.assertRaisesRegex(ValueError, "past the LOG boundary"):
-            ea9_safety.validate_application_image(b"\\xA5" * 68608)
+            ea9_safety.validate_application_image(b"\xA5" * 68608)
 
     def test_flash_protocol_revalidates_image_before_usb(self):
         class NoTouch:
