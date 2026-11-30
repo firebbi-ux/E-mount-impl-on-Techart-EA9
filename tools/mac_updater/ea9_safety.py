@@ -94,10 +94,10 @@ def verify_sha256_manifest(data, manifest_text):
     return actual
 
 
-def flash_application_image(dev, image, version, progress=None):
-    """Run the complete CHECK -> START -> ACK-clocked DATA write protocol."""
-    if not image:
-        raise ValueError("firmware image is empty")
+def validate_application_image(image):
+    """Validate a standalone application .bin against the writable app boundary."""
+    if not isinstance(image, (bytes, bytearray)) or not image:
+        raise ValueError("firmware image is empty or is not binary data")
     limit = (len(image) // 1024) * 1024 + 1024
     transfer_bytes = limit + REPORT_LEN
     if APP_BASE + transfer_bytes > APP_SAFE_END:
@@ -105,6 +105,12 @@ def flash_application_image(dev, image, version, progress=None):
             "image plus bootloader padding would end at 0x%08x, past the LOG boundary 0x%08x"
             % (APP_BASE + transfer_bytes, APP_SAFE_END)
         )
+    return bytes(image)
+
+
+def flash_application_image(dev, image, version, progress=None):
+    """Run the complete CHECK -> START -> ACK-clocked DATA write protocol."""
+    image = validate_application_image(image)
     version = validate_version(version)
     device_version = dev.check()
     dev.start(version)
