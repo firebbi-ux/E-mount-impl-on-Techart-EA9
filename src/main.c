@@ -575,19 +575,6 @@ static void pump(int32_t pos)
 	if (g_homed) {
 		focus_report_at(pos);
 	}
-	/* Scan phase changes follow encoder-confirmed travel, not the servo
-	 * target or the end of its run-out. */
-	{
-		uint8_t scan_events = scan_progress_update(&g_scan_progress,
-		                                           g_moving, pos,
-		                                           g_move_dir);
-		if (scan_events & SCAN_PROGRESS_MOTION) {
-			em_scan_sweeping();
-		}
-		if (scan_events & SCAN_PROGRESS_COMPLETE) {
-			em_scan_finish();
-		}
-	}
 	em_poll();
 	m34_deadline();
 	/* Queries are answered on the next frame even mid-move, as Yongnuo
@@ -1681,7 +1668,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 {
 	int32_t first, second, dir, start, finish, window_end, v, runup, runout;
 	int8_t sweep_dir;
-	uint8_t outcome, scan_started, scan_finished;
+	uint8_t outcome;
 
 	/* The sweep speed.  The speed code is a distance PER BODY FRAME
 	 * (Yongnuo 50 DF FUN_0800a3f0): rec[4] & 0x7F units, in defocus units
@@ -1770,9 +1757,10 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * actual, post-clamp sweep direction. */
 	sweep_dir = (finish > start) ? 1 : -1;
 
-	/* 0x00 through the approach: the sweep has not launched yet. */
+	/* Start a fresh stock-style two-target Scan sequence. */
 	scan_progress_clear(&g_scan_progress);
 	em_set_scan_state(EM_SCAN_IDLE);
+	em_scan_launch();
 
 	/* Leg 1: get to the run-up point, fast.  focus_run is blocking, so the
 	 * sweep cannot start before it ends.
@@ -1812,13 +1800,12 @@ static void focus_scan(const struct em_focus_cmd *c)
 		return;
 	}
 
-	/* Leg 2: the sweep, at speed v.  Track the far edge of the optical
-	 * window separately from `finish`, which includes the braking run-out.
-	 * If the nearer-end flag reversed the leg, the window exits at `first`. */
+	/* Target 1 is complete.  The stock advances to target 2 only now.
+	 * Keep the scan direction published while the second target runs. */
 	window_end = (sweep_dir == dir) ? second : first;
-	em_scan_launch();
 	scan_progress_begin(&g_scan_progress, abs_encoder_track(),
 	                    window_end, sweep_dir);
+	em_scan_sweeping();
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
@@ -1829,23 +1816,21 @@ static void focus_scan(const struct em_focus_cmd *c)
 	g_live_cfg.tolerance = 8;
 	g_live_cfg.settle_counts = 20;
 	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg);
-	scan_started  = (uint8_t)!g_scan_progress.wait_motion;
-	scan_finished = (uint8_t)!g_scan_progress.wait_end;
 	scan_progress_clear(&g_scan_progress);
 	if (g_last_op == EM_OP_DRIVE) {
 		focus_drive_end(outcome);       /* a Drive took the sweep over */
 		return;
 	}
 
-	if (!scan_started || !scan_finished) {
-		/* A failed, motionless, or window-incomplete sweep is not done.
-		 * A completed optical window remains complete even if the servo's
-		 * subsequent run-out leg times out. */
+	if (outcome != SERVO_OK) {
+		/* Target 2 did not complete: do not report Scan completion. */
 		em_set_scan_state(EM_SCAN_IDLE);
 		focus_report_cut(EM_OP_SCAN, 0);
 		return;
 	}
-	(void)outcome;
+
+	/* Target 2's servo has settled: this is the stock 0x30 transition. */
+	em_scan_finish();
 }
 
 /* ------------------------------------------------------------------------
