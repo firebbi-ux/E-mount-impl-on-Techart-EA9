@@ -1118,6 +1118,7 @@ class MainWindow(QMainWindow):
     def _start_firmware_write(self, image):
         self.busy = True
         self.write_lens_btn.setEnabled(False)
+        self.write_config_only_btn.setEnabled(False)
         self.custom_write_btn.setEnabled(False)
         self.custom_select_btn.setEnabled(False)
         self.backup_btn.setEnabled(False)
@@ -1443,7 +1444,10 @@ class MainWindow(QMainWindow):
             self.device_lbl.setText(self._t("Firmware written", "固件已写入"))
             QMessageBox.information(self, self.windowTitle(), msg)
         else:
+            self.device_ok = False
             self.seen_path = None
+            self.write_config_only_btn.setEnabled(False)
+            self._refresh_custom_controls()
             QMessageBox.critical(self, self.windowTitle(), msg)
 
     def on_restore(self):
