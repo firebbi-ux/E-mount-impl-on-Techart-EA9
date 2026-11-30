@@ -229,9 +229,9 @@ void em_set_min_focus(uint16_t code);
  *
  * It belongs to the Scan instruction and to nothing else (autofocus.md 4.3):
  *
- *     0x10  scan accepted, the sweep leg is about to be launched
- *     0x20  approach finished, the sweep is under way
- *     0x30  sweep finished
+ *     0x10  scan accepted; first target stage begins
+ *     0x20  first target completed; second target stage begins
+ *     0x30  second target servo move completed
  *     0x00  idle
  *
  * It stays 0x00 for Move, Stop and Drive.  An earlier build stepped it on
@@ -241,13 +241,10 @@ void em_set_min_focus(uint16_t code);
  * SEQUENCED AS YONGNUO DOES (50 DF FUN_080167ac / FUN_080171a0 / FUN_08016624):
  * values are queued and taken ONE PER STATUS FRAME, the last one held.
  *
- *   approach leg        0x00       -- not 0x10: the sweep has not launched
- *   sweep launched      0x10       one frame
- *   sweep under way     0x20       held until it ends
- *   sweep finished      0x30       one frame, then 0x00
+ *   first target stage  0x10       one frame, at Scan acceptance
+ *   second target stage  0x20       held until target 2 completes
+ *   scan finished       0x30       one frame, then 0x00
  *   five frames later   event 1F 00
- *
- * The stock LM-EA9 (and an earlier build) showed 0x10 for the whole approach.
  */
 #define EM_SCAN_IDLE      0x00u
 #define EM_SCAN_ACCEPTED  0x10u
