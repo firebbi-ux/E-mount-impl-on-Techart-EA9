@@ -233,6 +233,7 @@ static const uint8_t g_row_tbl[14] = {
  * short form cuts off.  This device has no table to put there, so zeros. */
 #define EM05_LEN_LONG     117u
 
+volatile uint8_t em_no_forecast = 0;
 volatile uint32_t em_frames_rx;
 volatile uint32_t em_frames_tx;
 volatile uint8_t  em_handshake_done;
