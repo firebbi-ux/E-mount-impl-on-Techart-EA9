@@ -73,7 +73,7 @@ class SafetyTests(unittest.TestCase):
     def test_restore_payload_rejects_invalid_application_vectors(self):
         backup = bytearray(self.make_backup())
         app = ea9_safety.APP_BASE
-        backup[app:app + 8] = b"\\xFF" * 8
+        backup[app:app + 8] = b"\xFF" * 8
         with self.assertRaisesRegex(ValueError, "application backup"):
             ea9_safety.restore_application_payload(bytes(backup))
 
@@ -198,7 +198,7 @@ class SafetyTests(unittest.TestCase):
         class NoTouch:
             def check(self):
                 raise AssertionError("CHECK must not be sent for an invalid image")
-        image = bytearray(b"\\xA5" * 128)
+        image = bytearray(b"\xA5" * 128)
         image[:8] = (
             (0x20001690).to_bytes(4, "little") +
             (ea9_safety.APP_BASE + 0x101).to_bytes(4, "little")
