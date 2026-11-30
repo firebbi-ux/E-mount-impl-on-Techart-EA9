@@ -70,6 +70,13 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "application backup.*reset vector"):
             ea9_safety.validate_backup(bytes(data))
 
+    def test_restore_payload_rejects_invalid_application_vectors(self):
+        backup = bytearray(self.make_backup())
+        app = ea9_safety.APP_BASE
+        backup[app:app + 8] = b"\\xFF" * 8
+        with self.assertRaisesRegex(ValueError, "application backup"):
+            ea9_safety.restore_application_payload(bytes(backup))
+
     def test_restore_payload_is_exact_app_partition(self):
         backup = self.make_backup()
         payload = ea9_safety.restore_application_payload(backup)
@@ -186,6 +193,18 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(dev.acks, expected_count)
         self.assertTrue(all(len(event[1]) <= ea9_safety.REPORT_LEN for event in data_events))
         self.assertEqual(seen_progress[-1], 100)
+
+    def test_flash_protocol_rejects_reset_vector_beyond_image_before_usb(self):
+        class NoTouch:
+            def check(self):
+                raise AssertionError("CHECK must not be sent for an invalid image")
+        image = bytearray(b"\\xA5" * 128)
+        image[:8] = (
+            (0x20001690).to_bytes(4, "little") +
+            (ea9_safety.APP_BASE + 0x101).to_bytes(4, "little")
+        )
+        with self.assertRaisesRegex(ValueError, "beyond the supplied image data"):
+            ea9_safety.flash_application_image(NoTouch(), bytes(image), (2, 4, 1))
 
     def test_flash_protocol_rejects_invalid_version_before_usb(self):
         class NoTouch:
