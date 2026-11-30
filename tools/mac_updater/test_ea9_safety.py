@@ -99,6 +99,26 @@ class SafetyTests(unittest.TestCase):
 
 
 
+    def test_standalone_application_image_validation(self):
+        with self.assertRaisesRegex(ValueError, "empty or is not binary"):
+            ea9_safety.validate_application_image(b"")
+        with self.assertRaisesRegex(ValueError, "empty or is not binary"):
+            ea9_safety.validate_application_image("not binary")
+
+        # 68607 bytes is the largest payload whose rounded transfer plus the
+        # final padding report remains entirely below the TRACE LOG boundary.
+        largest = b"\\xA5" * 68607
+        self.assertEqual(ea9_safety.validate_application_image(largest), largest)
+        with self.assertRaisesRegex(ValueError, "past the LOG boundary"):
+            ea9_safety.validate_application_image(b"\\xA5" * 68608)
+
+    def test_flash_protocol_revalidates_image_before_usb(self):
+        class NoTouch:
+            def check(self):
+                raise AssertionError("CHECK must not be sent for invalid image")
+        with self.assertRaisesRegex(ValueError, "empty or is not binary"):
+            ea9_safety.flash_application_image(NoTouch(), b"", (2, 4, 1))
+
     def test_flash_protocol_order_and_ack_clocking(self):
         class ProtocolFake(FakeBootloader):
             def __init__(self):
