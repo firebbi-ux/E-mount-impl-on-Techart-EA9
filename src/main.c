@@ -1576,6 +1576,7 @@ static uint8_t focus_run(int32_t want, uint16_t target_u,
 	servo_move_rel(delta, cfg, &r);
 	trace_begin(r.end, want, r.outcome);
 	g_moving      = 0;
+	em_no_forecast = 0; // 【关键保障】：运动一结束立刻恢复预测状态，绝不影响 AF-C！
 	focus_report();
 
 	for (i = 0; i < 16; i++) {
