@@ -1,0 +1,50 @@
+name: Inspect Stock 1.8.0 Firmware
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-stock.yml'
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install objdump and python3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi python3
+
+      - name: Extract packets and disassemble
+        run: |
+          mkdir -p out_stock
+          python3 - <<'PY'
+          b = open("logs/ea9-full-flash-backup-original.bin", "rb").read()
+          print("Backup size:", len(b), "bytes")
+          print("0x5000 vector head:", b[0x5000:0x5020].hex(" "))
+          open("/tmp/stock_app.bin", "wb").write(b[0x5000:])
+          PY
+
+          python3 tools/gen_packets.py /tmp/stock_app.bin out_stock/stock_packets.c out_stock/stock_packets.h \
+            > out_stock/gen_packets_log.txt 2>&1 || true
+
+          arm-none-eabi-objdump -D -b binary -m arm -M force-thumb \
+            --start-address=0x5180 --stop-address=0x5a00 \
+            logs/ea9-full-flash-backup-original.bin > out_stock/stock_5180_5a00.txt
+
+          arm-none-eabi-objdump -D -b binary -m arm -M force-thumb \
+            --start-address=0x5d80 --stop-address=0x6000 \
+            logs/ea9-full-flash-backup-original.bin > out_stock/stock_5d80_6000.txt
+
+          arm-none-eabi-objdump -D -b binary -m arm -M force-thumb \
+            --start-address=0x8900 --stop-address=0x8f00 \
+            logs/ea9-full-flash-backup-original.bin > out_stock/stock_8900_8f00.txt
+
+      - name: Upload disassembled text files
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-180-text
+          path: out_stock/*
