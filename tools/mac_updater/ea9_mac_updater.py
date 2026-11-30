@@ -385,6 +385,9 @@ class MainWindow(QMainWindow):
         self.trace_sha256 = None
         self.zh = True
         self.base_image = None
+        self.custom_image = None
+        self.custom_firmware_path = None
+        self.custom_firmware_sha256 = None
         self.seen_path = None
         self.device_ok = False
         self.busy = False
@@ -599,6 +602,31 @@ class MainWindow(QMainWindow):
         action_row.addWidget(self.firmware_group, 1)
         lay.addLayout(action_row)
 
+        # 自选固件路径：选择只做本地校验，写入必须由用户单独触发。
+        self.custom_firmware_group = QGroupBox()
+        custom_layout = QHBoxLayout(self.custom_firmware_group)
+        custom_layout.setContentsMargins(16, 18, 16, 14)
+        custom_layout.setSpacing(12)
+        self.custom_firmware_info = QLabel()
+        self.custom_firmware_info.setWordWrap(True)
+        self.custom_select_btn = QPushButton()
+        self.custom_select_btn.setMinimumHeight(38)
+        self.custom_select_btn.clicked.connect(self.on_choose_custom_firmware)
+        self.custom_write_btn = QPushButton()
+        self.custom_write_btn.setMinimumHeight(38)
+        self.custom_write_btn.setEnabled(False)
+        self.custom_write_btn.clicked.connect(self.on_write_custom_firmware)
+        custom_layout.addWidget(self.custom_firmware_info, 1)
+        custom_layout.addWidget(self.custom_select_btn)
+        custom_layout.addWidget(self.custom_write_btn)
+        self.custom_firmware_group.setStyleSheet(
+            "QGroupBox { border: 1px solid #806b42; border-radius: 9px; "
+            "margin-top: 10px; padding-top: 5px; background-color: #403929; "
+            "color: #f0dfb8; font-weight: 600; } "
+            "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; }"
+        )
+        lay.addWidget(self.custom_firmware_group)
+
         primary_row = QHBoxLayout()
         primary_row.setContentsMargins(0, 8, 0, 4)
         primary_row.addStretch()
@@ -790,8 +818,18 @@ class MainWindow(QMainWindow):
         self.save_lens_btn.setText(self._t("Save lens configuration file", "保存镜头配置文件"))
         self.restore_btn.setText(self._t("Restore firmware from backup", "从备份恢复固件"))
         self.write_lens_btn.setText(self._t(
-            "Write firmware + lens configuration", "写入固件与镜头配置"
+            "Write bundled firmware + lens configuration", "写入内置固件和镜头配置"
         ))
+        self.custom_firmware_group.setTitle(self._t(
+            "Custom firmware (firmware only)", "自选固件（仅写入固件）"
+        ))
+        self.custom_select_btn.setText(self._t(
+            "Choose custom firmware", "选择自选固件"
+        ))
+        self.custom_write_btn.setText(self._t(
+            "Write custom firmware", "写入自选固件"
+        ))
+        self._refresh_custom_firmware_label()
         # 组内等宽：以本组最长标签为基准，左右两组独立计算。
         lens_width = max(self.load_lens_btn.sizeHint().width(),
                          self.save_lens_btn.sizeHint().width()) + 28
@@ -856,7 +894,7 @@ class MainWindow(QMainWindow):
         self.slot_xpd_help.setVisible(not single)
 
     def poll_usb(self):
-        if self.busy or self.base_image is None:
+        if self.busy:
             return
         devs = hid.enumerate(VID, PID)
         path = devs[0]["path"] if devs else None
@@ -868,6 +906,7 @@ class MainWindow(QMainWindow):
         self.write_lens_btn.setEnabled(False)
         self.backup_btn.setEnabled(False)
         self.restore_btn.setEnabled(False)
+        self._refresh_custom_controls()
         if path is None:
             self._refresh_status_text()
             return
@@ -876,12 +915,119 @@ class MainWindow(QMainWindow):
                 self.boot_ver = dev.check()
             self.device_ok = True
             self._refresh_status_text()
-            self.write_lens_btn.setEnabled(True)
+            self.write_lens_btn.setEnabled(self.base_image is not None)
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
+            self._refresh_custom_controls()
         except Exception as e:
             self.device_lbl.setText(self._t("Adapter: Not responding", "转接环：无响应"))
             self.status_lbl.setText(self._t(f"No answer ({e})", f"转接环没有响应（{e}）"))
+
+    def _refresh_custom_firmware_label(self):
+        if self.custom_image is None:
+            self.custom_firmware_info.setText(self._t(
+                "No custom firmware selected. Choose a standalone application .bin file.",
+                "尚未选择自选固件。请选择独立的应用程序 .bin 文件。"
+            ))
+            return
+        size = len(self.custom_image)
+        digest = self.custom_firmware_sha256 or hashlib.sha256(self.custom_image).hexdigest()
+        name = os.path.basename(self.custom_firmware_path or "")
+        self.custom_firmware_info.setText(self._t(
+            f"Selected: {name}  |  {size:,} bytes  |  SHA-256: {digest}",
+            f"已选择：{name}  |  {size:,} 字节  |  SHA-256：{digest}"
+        ))
+
+    def _refresh_custom_controls(self):
+        if not hasattr(self, "custom_select_btn"):
+            return
+        self.custom_select_btn.setEnabled(not self.busy)
+        self.custom_write_btn.setEnabled(
+            not self.busy and self.device_ok and bool(self.seen_path)
+            and self.custom_image is not None
+        )
+
+    def on_choose_custom_firmware(self):
+        if self.busy:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, self._t("Choose custom firmware", "选择自选固件"),
+            os.path.expanduser("~"),
+            "Application firmware (*.bin);;All files (*)"
+        )
+        if not path:
+            return
+        self.custom_image = None
+        self.custom_firmware_path = None
+        self.custom_firmware_sha256 = None
+        self._refresh_custom_firmware_label()
+        self._refresh_custom_controls()
+        if not path.lower().endswith(".bin"):
+            QMessageBox.warning(self, self.windowTitle(), self._t(
+                "Select a standalone application .bin file, not a full-flash backup.",
+                "请选择独立应用程序 .bin 文件，不要选择完整 Flash 备份。"
+            ))
+            return
+        try:
+            with open(path, "rb") as source:
+                image = source.read()
+            image = ea9_safety.validate_application_image(image)
+            digest = hashlib.sha256(image).hexdigest()
+        except Exception as e:
+            QMessageBox.warning(self, self.windowTitle(), self._t(
+                f"Custom firmware rejected: {e}",
+                f"自选固件校验失败，已拒绝加载：{e}"
+            ))
+            return
+        self.custom_image = image
+        self.custom_firmware_path = path
+        self.custom_firmware_sha256 = digest
+        self._refresh_custom_firmware_label()
+        self._refresh_custom_controls()
+        self.status_lbl.setText(self._t(
+            "Custom firmware validated locally. No device write has occurred.",
+            "自选固件已通过本地边界校验，尚未向设备写入任何数据。"
+        ))
+
+    def on_write_custom_firmware(self):
+        if (not self.device_ok or not self.seen_path or self.busy
+                or self.custom_image is None):
+            return
+        name = os.path.basename(self.custom_firmware_path or "")
+        size = len(self.custom_image)
+        digest = self.custom_firmware_sha256 or hashlib.sha256(self.custom_image).hexdigest()
+        prompt = self._t(
+            f"Write this custom firmware image to the connected EA9?\\n\\n"
+            f"File: {name}\\nSize: {size:,} bytes\\nSHA-256: {digest}\\n\\n"
+            "This writes firmware only. Lens configuration in this window will NOT be merged or changed. "
+            "The bootloader and TRACE LOG region are outside the permitted write range. "
+            "Keep USB connected until the final DATA ACK. Continue?",
+            f"确定向已连接的 EA9 写入以下自选固件吗？\\n\\n"
+            f"文件：{name}\\n大小：{size:,} 字节\\nSHA-256：{digest}\\n\\n"
+            "本操作只写入固件，不会合并或修改当前界面中的镜头配置。"
+            "引导区和 TRACE 日志区不在允许写入范围内。必须保持 USB 连接，直到最后一个 DATA ACK。确认继续？"
+        )
+        if QMessageBox.warning(
+            self, self.windowTitle(), prompt,
+            QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Cancel
+        ) != QMessageBox.Ok:
+            return
+        self._start_firmware_write(self.custom_image)
+
+    def _start_firmware_write(self, image):
+        self.busy = True
+        self.write_lens_btn.setEnabled(False)
+        self.custom_write_btn.setEnabled(False)
+        self.custom_select_btn.setEnabled(False)
+        self.backup_btn.setEnabled(False)
+        self.restore_btn.setEnabled(False)
+        self.bar.setValue(0)
+        self.worker = FlashWorker(self.seen_path, image, self.declare_ver, self.zh)
+        self.worker.progress.connect(
+            lambda p, msg: (self.bar.setValue(p), self.status_lbl.setText(msg))
+        )
+        self.worker.finished.connect(self.on_done)
+        self.worker.start()
 
     def on_backup(self):
         if not self.device_ok or not self.seen_path or self.busy:
@@ -906,7 +1052,9 @@ class MainWindow(QMainWindow):
 
         self.busy = True
         self.backup_btn.setEnabled(False)
+        self.restore_btn.setEnabled(False)
         self.write_lens_btn.setEnabled(False)
+        self._refresh_custom_controls()
         self.bar.setValue(0)
         self.backup_output_path = output_path
         self.backup_worker = BackupWorker(self.seen_path, output_path, self.zh)
@@ -924,7 +1072,8 @@ class MainWindow(QMainWindow):
         if self.device_ok:
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
-            self.write_lens_btn.setEnabled(True)
+            self.write_lens_btn.setEnabled(self.base_image is not None)
+        self._refresh_custom_controls()
         self.status_lbl.setText(msg)
         if ok:
             self.bar.setValue(100)
@@ -1111,7 +1260,8 @@ class MainWindow(QMainWindow):
         if self.device_ok:
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
-            self.write_lens_btn.setEnabled(True)
+            self.write_lens_btn.setEnabled(self.base_image is not None)
+        self._refresh_custom_controls()
         self.status_lbl.setText(msg)
         if ok:
             self.bar.setValue(100)
@@ -1119,6 +1269,7 @@ class MainWindow(QMainWindow):
             self.backup_btn.setEnabled(False)
             self.restore_btn.setEnabled(False)
             self.write_lens_btn.setEnabled(False)
+            self._refresh_custom_controls()
             self.device_lbl.setText(self._t("Firmware written", "固件已写入"))
             QMessageBox.information(self, self.windowTitle(), msg)
         else:
@@ -1174,6 +1325,7 @@ class MainWindow(QMainWindow):
         self.backup_btn.setEnabled(False)
         self.restore_btn.setEnabled(False)
         self.write_lens_btn.setEnabled(False)
+        self._refresh_custom_controls()
         self.bar.setValue(0)
         self.restore_worker = RestoreWorker(
             self.seen_path, backup_path, self.declare_ver, self.zh
@@ -1190,7 +1342,8 @@ class MainWindow(QMainWindow):
         if self.device_ok:
             self.backup_btn.setEnabled(True)
             self.restore_btn.setEnabled(True)
-            self.write_lens_btn.setEnabled(True)
+            self.write_lens_btn.setEnabled(self.base_image is not None)
+        self._refresh_custom_controls()
         if ok:
             self.bar.setValue(100)
             self.device_lbl.setText(self._t(
