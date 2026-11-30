@@ -1993,12 +1993,11 @@ static void status06_focus(void)
 	put16(em_msg_06, EM06_POS_B, g_sub[0]);
 	{
 		int32_t at   = g_sub[0];
-		int32_t left = (int32_t)g_pos_target - at;
-		int32_t d    = (m && !g_pos_no_forecast) ? forecast06(left, m) : 0;
 
 		if (m) {
 			g_pos_rest_held = 0;
-			put16(em_msg_06, EM06_POS_A, clamp_travel(at + d));
+			/* 对齐官方 1.8.0：彻底不向机身虚报超前量，老老实实汇报真实物理位置 at */
+			put16(em_msg_06, EM06_POS_A, clamp_travel(at));
 		} else {
 			/* At rest: the position on the first frame with no move
 			 * running, then held, so encoder jitter does not reach
