@@ -46,7 +46,18 @@ def validate_backup(data):
     reset_address = reset_vector & ~1
     if not (reset_vector & 1 and 0 < reset_address < BOOTLOADER_END):
         raise ValueError("bootloader backup has an invalid SAMD21 reset vector")
-    return boot, data[APP_BASE:APP_END]
+
+    # Validate the application vector table independently. A valid bootloader
+    # does not make an erased or corrupt application image safe to restore.
+    app = data[APP_BASE:APP_END]
+    app_sp = int.from_bytes(app[0:4], "little")
+    app_reset_vector = int.from_bytes(app[4:8], "little")
+    app_reset_address = app_reset_vector & ~1
+    if not (0x20000000 < app_sp <= 0x20004000 and app_sp % 4 == 0):
+        raise ValueError("application backup has an invalid SAMD21 initial stack pointer")
+    if not (app_reset_vector & 1 and APP_BASE <= app_reset_address < APP_END):
+        raise ValueError("application backup has an invalid SAMD21 reset vector")
+    return boot, app
 
 
 def verify_bootloader_reads(backup_boot, first_read, second_read):
@@ -106,6 +117,8 @@ def validate_application_image(image):
         raise ValueError("firmware image has an invalid SAMD21 initial stack pointer")
     if not (reset_vector & 1 and APP_BASE <= reset_address < APP_SAFE_END):
         raise ValueError("firmware image has an invalid SAMD21 application reset vector")
+    if reset_address >= APP_BASE + len(image):
+        raise ValueError("firmware image reset vector points beyond the supplied image data")
     limit = (len(image) // 1024) * 1024 + 1024
     transfer_bytes = limit + REPORT_LEN
     if APP_BASE + transfer_bytes > APP_SAFE_END:
