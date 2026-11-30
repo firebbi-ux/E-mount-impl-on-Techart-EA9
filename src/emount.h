@@ -823,4 +823,7 @@ extern volatile uint8_t em_cap_used;
 extern volatile struct em_capture em_pre[EM_PRE_SLOTS];
 extern volatile uint8_t em_pre_used;
 
+/* 实验性：控制是否在特定 Move 指令下关闭 0x06 报文的位置外推预测 */
+extern volatile uint8_t em_no_forecast;
+
 #endif /* EMOUNT_H */
