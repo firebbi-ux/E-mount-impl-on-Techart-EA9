@@ -1416,7 +1416,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, self.windowTitle(), msg)
         else:
             self.device_ok = False
-            self.seen_path = None
+            # Keep seen_path unchanged so poll_usb cannot send CHECK while
+            # the bootloader may still be in DATA streaming mode.
             self.backup_btn.setEnabled(False)
             self.restore_btn.setEnabled(False)
             self.write_lens_btn.setEnabled(False)
@@ -1444,8 +1445,9 @@ class MainWindow(QMainWindow):
             self.device_lbl.setText(self._t("Firmware written", "固件已写入"))
             QMessageBox.information(self, self.windowTitle(), msg)
         else:
+            # Do not issue CHECK/READ after a failed DATA stream. Require a
+            # physical unplug/reconnect before polling the bootloader again.
             self.device_ok = False
-            self.seen_path = None
             self.write_config_only_btn.setEnabled(False)
             self._refresh_custom_controls()
             QMessageBox.critical(self, self.windowTitle(), msg)
@@ -1513,13 +1515,15 @@ class MainWindow(QMainWindow):
 
     def on_restore_done(self, ok, msg):
         self.busy = False
-        self.status_lbl.setText(msg)
-        if self.device_ok:
-            self.backup_btn.setEnabled(True)
-            self.restore_btn.setEnabled(True)
-            self.write_lens_btn.setEnabled(self.base_image is not None)
-            self.write_config_only_btn.setEnabled(True)
+        # Restore ends in DATA mode; never issue another command until the
+        # user physically disconnects and reconnects the adapter.
+        self.device_ok = False
+        self.backup_btn.setEnabled(False)
+        self.restore_btn.setEnabled(False)
+        self.write_lens_btn.setEnabled(False)
+        self.write_config_only_btn.setEnabled(False)
         self._refresh_custom_controls()
+        self.status_lbl.setText(msg)
         if ok:
             self.bar.setValue(100)
             self.device_lbl.setText(self._t(
