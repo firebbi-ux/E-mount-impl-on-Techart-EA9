@@ -96,8 +96,16 @@ def verify_sha256_manifest(data, manifest_text):
 
 def validate_application_image(image):
     """Validate a standalone application .bin against the writable app boundary."""
-    if not isinstance(image, (bytes, bytearray)) or not image:
-        raise ValueError("firmware image is empty or is not binary data")
+    if not isinstance(image, (bytes, bytearray)) or len(image) < 8:
+        raise ValueError("firmware image is empty, too short, or is not binary data")
+    image = bytes(image)
+    initial_sp = int.from_bytes(image[0:4], "little")
+    reset_vector = int.from_bytes(image[4:8], "little")
+    reset_address = reset_vector & ~1
+    if not (0x20000000 < initial_sp <= 0x20004000 and initial_sp % 4 == 0):
+        raise ValueError("firmware image has an invalid SAMD21 initial stack pointer")
+    if not (reset_vector & 1 and APP_BASE <= reset_address < APP_SAFE_END):
+        raise ValueError("firmware image has an invalid SAMD21 application reset vector")
     limit = (len(image) // 1024) * 1024 + 1024
     transfer_bytes = limit + REPORT_LEN
     if APP_BASE + transfer_bytes > APP_SAFE_END:
@@ -105,16 +113,34 @@ def validate_application_image(image):
             "image plus bootloader padding would end at 0x%08x, past the LOG boundary 0x%08x"
             % (APP_BASE + transfer_bytes, APP_SAFE_END)
         )
-    return bytes(image)
+    return image
+
+
+def patch_application_configuration(current_image, offset, block):
+    """Patch one bounded config block while preserving every other app byte."""
+    if not isinstance(current_image, (bytes, bytearray)) or len(current_image) != APP_SIZE:
+        raise ValueError("current application image must be exactly the application partition")
+    if not isinstance(block, (bytes, bytearray)) or not block:
+        raise ValueError("configuration block must be non-empty binary data")
+    if not isinstance(offset, int) or offset < 0 or offset + len(block) > APP_SIZE:
+        raise ValueError("configuration block lies outside the application partition")
+    current_image = bytes(current_image)
+    block = bytes(block)
+    patched = bytearray(current_image)
+    patched[offset:offset + len(block)] = block
+    patched = bytes(patched)
+    if patched[:offset] != current_image[:offset] or patched[offset + len(block):] != current_image[offset + len(block):]:
+        raise ValueError("application bytes outside the configuration block changed")
+    return patched
 
 
 def flash_application_image(dev, image, version, progress=None):
     """Run the complete CHECK -> START -> ACK-clocked DATA write protocol."""
+    version = validate_version(version)
     image = validate_application_image(image)
     # Keep the transfer-padding calculation in this scope: validation returns
-    # the normalized bytes, not an implicit local variable.
+    # normalized bytes; the protocol adds one final padding report.
     limit = (len(image) // 1024) * 1024 + 1024
-    version = validate_version(version)
     device_version = dev.check()
     dev.start(version)
     pos = 0
