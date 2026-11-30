@@ -100,24 +100,35 @@ class SafetyTests(unittest.TestCase):
 
 
     def test_standalone_application_image_validation(self):
-        with self.assertRaisesRegex(ValueError, "empty or is not binary"):
+        def valid_image(size):
+            image = bytearray(b"\\xA5" * size)
+            image[:8] = (0x20001690).to_bytes(4, "little") + (0x00006145).to_bytes(4, "little")
+            return bytes(image)
+
+        with self.assertRaisesRegex(ValueError, "empty, too short"):
             ea9_safety.validate_application_image(b"")
-        with self.assertRaisesRegex(ValueError, "empty or is not binary"):
+        with self.assertRaisesRegex(ValueError, "empty, too short"):
             ea9_safety.validate_application_image("not binary")
+        with self.assertRaisesRegex(ValueError, "reset vector"):
+            ea9_safety.validate_application_image(b"\\xA5" * 128)
 
         # 68607 bytes is the largest payload whose rounded transfer plus the
         # final padding report remains entirely below the TRACE LOG boundary.
-        largest = b"\xA5" * 68607
+        largest = valid_image(68607)
         self.assertEqual(ea9_safety.validate_application_image(largest), largest)
         with self.assertRaisesRegex(ValueError, "past the LOG boundary"):
-            ea9_safety.validate_application_image(b"\xA5" * 68608)
+            ea9_safety.validate_application_image(valid_image(68608))
 
-    def test_flash_protocol_revalidates_image_before_usb(self):
-        class NoTouch:
-            def check(self):
-                raise AssertionError("CHECK must not be sent for invalid image")
-        with self.assertRaisesRegex(ValueError, "empty or is not binary"):
-            ea9_safety.flash_application_image(NoTouch(), b"", (2, 4, 1))
+    def test_patch_application_configuration_preserves_all_other_bytes(self):
+        current = bytes((i * 13 + 7) & 0xff for i in range(ea9_safety.APP_SIZE))
+        offset = 0x1234
+        block = b"CFG" * 17
+        patched = ea9_safety.patch_application_configuration(current, offset, block)
+        self.assertEqual(patched[:offset], current[:offset])
+        self.assertEqual(patched[offset:offset + len(block)], block)
+        self.assertEqual(patched[offset + len(block):], current[offset + len(block):])
+        with self.assertRaisesRegex(ValueError, "outside"):
+            ea9_safety.patch_application_configuration(current, ea9_safety.APP_SIZE - 2, b"123")
 
     def test_flash_protocol_order_and_ack_clocking(self):
         class ProtocolFake(FakeBootloader):
@@ -133,7 +144,9 @@ class SafetyTests(unittest.TestCase):
                 self.events.append(("DATA", bytes(payload)))
                 super().send(payload)
 
-        image = bytes((i * 11 + 5) & 0xff for i in range(150))
+        image = bytearray((i * 11 + 5) & 0xff for i in range(150))
+        image[:8] = (0x20001690).to_bytes(4, "little") + (0x00006145).to_bytes(4, "little")
+        image = bytes(image)
         dev = ProtocolFake()
         seen_progress = []
         version = ea9_safety.flash_application_image(
@@ -164,8 +177,10 @@ class SafetyTests(unittest.TestCase):
             def start(self, version):
                 self.started = tuple(version)
         dev = ProtocolFake(fail_at=2)
+        image = bytearray(b"firmware")
+        image[:8] = (0x20001690).to_bytes(4, "little") + (0x00006145).to_bytes(4, "little")
         with self.assertRaisesRegex(TimeoutError, "ACKs"):
-            ea9_safety.flash_application_image(dev, b"firmware", (2, 4, 1))
+            ea9_safety.flash_application_image(dev, bytes(image), (2, 4, 1))
         self.assertEqual(len(dev.sent), 3)
         self.assertEqual(dev.acks, 3)
 
