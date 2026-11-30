@@ -362,26 +362,31 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 		 * v_meas only changes when the control step recomputes it, so
 		 * counting every pass round the loop would satisfy any dwell
 		 * within a millisecond and prove nothing. */
-        if (servo_settled(cfg, aim - pos, v_meas)) {
+        /* --- 替换原有的抵达退出逻辑 --- */
+		if (servo_settled(cfg, aim - pos, v_meas)) {
 			if (n_still >= cfg->arrive_steps) {
-				if (!cfg->hold_ms) {
-					out->outcome = SERVO_OK;
-					break;
-				}
-				if (!in_hold) {
-					in_hold      = 1;
-					t_hold_start = now;
-				} else if ((uint32_t)(now - t_hold_start) >= cfg->hold_ms) {
+				// 如果配置了 hold_ms 且尚未开始计时，初始化保持计时器
+				if (cfg->hold_ms > 0) {
+					if (t_hold_start == 0) {
+						t_hold_start = now;
+					}
+					// 核心：在保压保持期内，继续让控制步输出 PID 纠偏！
+					// 只有当保持时间满 cfg->hold_ms 时，才正式跳出循环
+					if ((uint32_t)(now - t_hold_start) >= cfg->hold_ms) {
+						out->outcome = SERVO_OK;
+						break;
+					}
+				} else {
 					out->outcome = SERVO_OK;
 					break;
 				}
 			}
 		} else {
-			n_still      = 0;
-			in_hold      = 0;
+			// 如果在保持期间因为机械回差震荡弹出了 tolerance 范围，
+			// 立即重置保持计时，让 PID 继续把镜头推回靶心！
+			n_still = 0;
 			t_hold_start = 0;
 		}
-
 		/* gone far past it -- the feedback is wrong, not the move */
 		if ((leg_sign > 0 && pos > target + RUNAWAY_MARGIN)
 		    || (leg_sign < 0 && pos < target - RUNAWAY_MARGIN)) {
