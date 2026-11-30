@@ -61,7 +61,7 @@ class SafetyTests(unittest.TestCase):
     def test_backup_requires_valid_samd21_application_vectors(self):
         data = bytearray(self.make_backup())
         app = ea9_safety.APP_BASE
-        data[app:app + 8] = b"\\xFF" * 8
+        data[app:app + 8] = b"\xFF" * 8
         with self.assertRaisesRegex(ValueError, "application backup.*initial stack pointer"):
             ea9_safety.validate_backup(bytes(data))
 
@@ -128,7 +128,7 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reset vector"):
             ea9_safety.validate_application_image(bytes(bad_reset))
 
-        reset_beyond_file = bytearray(b"\\xA5" * 128)
+        reset_beyond_file = bytearray(b"\xA5" * 128)
         reset_beyond_file[:8] = (
             (0x20001690).to_bytes(4, "little") +
             (ea9_safety.APP_BASE + 0x101).to_bytes(4, "little")
