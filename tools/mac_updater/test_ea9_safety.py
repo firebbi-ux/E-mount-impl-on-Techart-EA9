@@ -109,8 +109,10 @@ class SafetyTests(unittest.TestCase):
             ea9_safety.validate_application_image(b"")
         with self.assertRaisesRegex(ValueError, "empty, too short"):
             ea9_safety.validate_application_image("not binary")
+        bad_reset = bytearray(b"\\xA5" * 128)
+        bad_reset[:8] = (0x20001690).to_bytes(4, "little") + (0x00000000).to_bytes(4, "little")
         with self.assertRaisesRegex(ValueError, "reset vector"):
-            ea9_safety.validate_application_image(b"\\xA5" * 128)
+            ea9_safety.validate_application_image(bytes(bad_reset))
 
         # 68607 bytes is the largest payload whose rounded transfer plus the
         # final padding report remains entirely below the TRACE LOG boundary.
