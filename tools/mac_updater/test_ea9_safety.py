@@ -26,6 +26,8 @@ class SafetyTests(unittest.TestCase):
     def make_backup(self):
         data = bytearray((i * 17 + 3) & 0xFF for i in range(ea9_safety.FLASH_SIZE))
         data[0:8] = (0x20001690).to_bytes(4, "little") + (0x0000012D).to_bytes(4, "little")
+        app = ea9_safety.APP_BASE
+        data[app:app + 8] = (0x20001690).to_bytes(4, "little") + (app + 0x41).to_bytes(4, "little")
         return bytes(data)
 
     def test_backup_must_be_exactly_128_kib(self):
@@ -54,6 +56,18 @@ class SafetyTests(unittest.TestCase):
                 ea9_safety.REPORT_LEN, b"\x00"
             )
         with self.assertRaisesRegex(ValueError, "initial stack pointer"):
+            ea9_safety.validate_backup(bytes(data))
+
+    def test_backup_requires_valid_samd21_application_vectors(self):
+        data = bytearray(self.make_backup())
+        app = ea9_safety.APP_BASE
+        data[app:app + 8] = b"\\xFF" * 8
+        with self.assertRaisesRegex(ValueError, "application backup.*initial stack pointer"):
+            ea9_safety.validate_backup(bytes(data))
+
+        data = bytearray(self.make_backup())
+        data[app + 4:app + 8] = (ea9_safety.APP_END + 1).to_bytes(4, "little")
+        with self.assertRaisesRegex(ValueError, "application backup.*reset vector"):
             ea9_safety.validate_backup(bytes(data))
 
     def test_restore_payload_is_exact_app_partition(self):
@@ -102,7 +116,7 @@ class SafetyTests(unittest.TestCase):
     def test_standalone_application_image_validation(self):
         def valid_image(size):
             image = bytearray(b"\xA5" * size)
-            image[:8] = (0x20001690).to_bytes(4, "little") + (0x00006145).to_bytes(4, "little")
+            image[:8] = (0x20001690).to_bytes(4, "little") + (ea9_safety.APP_BASE + 0x41).to_bytes(4, "little")
             return bytes(image)
 
         with self.assertRaisesRegex(ValueError, "empty, too short"):
@@ -113,6 +127,14 @@ class SafetyTests(unittest.TestCase):
         bad_reset[:8] = (0x20001690).to_bytes(4, "little") + (0x00000000).to_bytes(4, "little")
         with self.assertRaisesRegex(ValueError, "reset vector"):
             ea9_safety.validate_application_image(bytes(bad_reset))
+
+        reset_beyond_file = bytearray(b"\\xA5" * 128)
+        reset_beyond_file[:8] = (
+            (0x20001690).to_bytes(4, "little") +
+            (ea9_safety.APP_BASE + 0x101).to_bytes(4, "little")
+        )
+        with self.assertRaisesRegex(ValueError, "beyond the supplied image data"):
+            ea9_safety.validate_application_image(bytes(reset_beyond_file))
 
         # 68607 bytes is the largest payload whose rounded transfer plus the
         # final padding report remains entirely below the TRACE LOG boundary.
