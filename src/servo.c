@@ -120,6 +120,12 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 	int32_t  boost   = 0;      /* the climbing floor; see servo.h */
 	uint8_t  n_still = 0;      /* consecutive steps meeting the arrival test */
 
+	int32_t  duty    = 0;
+	int32_t  boost   = 0;      /* the climbing floor; see servo.h */
+	uint8_t  n_still = 0;      /* consecutive steps meeting the arrival test */
+	uint32_t t_hold_start = 0; /* Active hold start timestamp */
+	uint8_t  in_hold      = 0;
+
 	/* The reversal brake window.  Only a genuine slam goes through it now;
 	 * see cfg->reverse_brake_above. */
 	uint32_t t_hold = 0;
@@ -257,6 +263,8 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 					              + (int32_t)ns * cfg->aim_ahead;
 					t_leg       = now;
 					t_last_move = now;
+					in_hold     = 0;
+					t_hold_start = 0;
 
 					/* The integral is NOT cleared here.
 					 * A body re-issuing targets every
@@ -358,13 +366,24 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 		 * v_meas only changes when the control step recomputes it, so
 		 * counting every pass round the loop would satisfy any dwell
 		 * within a millisecond and prove nothing. */
-		if (servo_settled(cfg, aim - pos, v_meas)) {
+        if (servo_settled(cfg, aim - pos, v_meas)) {
 			if (n_still >= cfg->arrive_steps) {
-				out->outcome = SERVO_OK;
-				break;
+				if (!cfg->hold_ms) {
+					out->outcome = SERVO_OK;
+					break;
+				}
+				if (!in_hold) {
+					in_hold      = 1;
+					t_hold_start = now;
+				} else if ((uint32_t)(now - t_hold_start) >= cfg->hold_ms) {
+					out->outcome = SERVO_OK;
+					break;
+				}
 			}
 		} else {
-			n_still = 0;
+			n_still      = 0;
+			in_hold      = 0;
+			t_hold_start = 0;
 		}
 
 		/* gone far past it -- the feedback is wrong, not the move */
