@@ -2612,16 +2612,27 @@ void em_sleep_until_wake(void)
 		uint16_t eic_sleep_count = 0;
 		uint8_t  wake_retries = 0;
 		uint8_t  wake_ok;
+		uint8_t  eic_enter_marked = 0;
 
 		do {
 			uint32_t cs_wait_start = millis();
 
+			if (em_pin_level(EM_PIN_BODY_CS)) {
+				/* One persistent marker is enough to prove that shutdown
+				 * reached the high-CS busy-wait path, even if the body never
+				 * wakes us and the post-wake counters can never be committed. */
+				diag_tally_mark(DIAG_MARK_CS_SPIN, 1);
+			}
 			while (em_pin_level(EM_PIN_BODY_CS)) {
 			}
 			cs_busy_ms += (uint32_t)(millis() - cs_wait_start);
 
 			if (eic_sleep_count != 0xFFFFu) {
 				eic_sleep_count++;
+			}
+			if (!eic_enter_marked) {
+				diag_tally_mark(DIAG_MARK_EIC_ENTER, 1);
+				eic_enter_marked = 1;
 			}
 			em_eic_sleep_until_cs_high();
 
