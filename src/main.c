@@ -576,6 +576,17 @@ static void pump(int32_t pos)
 	if (g_homed) {
 		focus_report_at(pos);
 	}
+	/* The stock's 0x20 transition is tied to physical sweep motion, not
+	 * merely to entering the second-target servo leg.  The progress tracker
+	 * is armed at target 1 and emits this once the encoder has moved at least
+	 * SCAN_PROGRESS_CONFIRM_COUNTS in the commanded sweep direction. */
+	if (g_scan_progress.wait_motion) {
+		uint8_t events = scan_progress_update(&g_scan_progress, g_moving,
+		                                      pos, g_move_dir);
+		if (events & SCAN_PROGRESS_MOTION) {
+			em_scan_sweeping();
+		}
+	}
 	em_poll();
 	m34_deadline();
 	/* Queries are answered on the next frame even mid-move, as Yongnuo
@@ -1781,7 +1792,6 @@ static void focus_scan(const struct em_focus_cmd *c)
 	window_end = (sweep_dir == dir) ? second : first;
 	scan_progress_begin(&g_scan_progress, abs_encoder_track(),
 	                    window_end, sweep_dir);
-	em_scan_sweeping();
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
