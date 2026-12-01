@@ -1541,7 +1541,7 @@ static void forecast_model(const struct servo_cfg *cfg)
 }
 
 static uint8_t focus_run(int32_t want, uint16_t target_u,
-                         const struct servo_cfg *cfg)
+                         const struct servo_cfg *cfg, uint8_t bypass_deadband)
 {
 	struct servo_result r;
 	uint32_t w[16];
@@ -1551,7 +1551,8 @@ static uint8_t focus_run(int32_t want, uint16_t target_u,
 	here  = abs_encoder_track();
 	delta = want - here;
 
-	if (delta > -FOCUS_DEADBAND_COUNTS && delta < FOCUS_DEADBAND_COUNTS) {
+	if (!bypass_deadband && delta > -FOCUS_DEADBAND_COUNTS
+        && delta < FOCUS_DEADBAND_COUNTS) {
 		trace_begin(here, want, SERVO_OK);
 		/* "A target equal to the current position still counts as
 		 * completed, and is reported as such" (autofocus.md 3.1 rule
@@ -1773,7 +1774,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	g_live_cfg.stop_ms   = SCAN_APPROACH_STOP_MS;
 	g_live_cfg.tolerance = SCAN_APPROACH_TOL;
 	g_live_cfg.v_arrive  = SCAN_APPROACH_V_ARRIVE;
-	outcome = focus_run(start, focus_counts_to_em06(start), &g_live_cfg);
+	outcome = focus_run(start, focus_counts_to_em06(start), &g_live_cfg, 0);
 	if (g_last_op == EM_OP_DRIVE) {
 		focus_drive_end(outcome);       /* a Drive took the leg over */
 		return;
@@ -1803,7 +1804,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	/* AF-S experiment: do not convert a stationary residual error into
 	 * target completion; require the normal position/velocity arrival test. */
 	g_live_cfg.stall_counts_as_arrival = 0;
-	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg);
+	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg, 1);
 	scan_progress_clear(&g_scan_progress);
 	if (g_last_op == EM_OP_DRIVE) {
 		focus_drive_end(outcome);       /* a Drive took the sweep over */
@@ -1842,7 +1843,7 @@ static void focus_drive(const struct em_focus_cmd *c)
 	g_drive_param       = c->drive_param;
 
 	focus_drive_end(focus_run(want, focus_counts_to_em06(want),
-	                          &g_live_cfg));
+	                          &g_live_cfg, 0));
 }
 
 /* MANUAL FOCUS: RETURN TO INFINITY.
@@ -1887,7 +1888,7 @@ static void mf_return(void)
 	g_last_op       = EM_OP_NONE;
 	g_abort_pending = 0;
 	g_abort_by_stop = 0;
-	outcome = focus_run(0, focus_counts_to_em06(0), &g_mf_cfg);
+	outcome = focus_run(0, focus_counts_to_em06(0), &g_mf_cfg, 0);
 	(void)outcome;
 
 	/* Done either way.  Arrived, or cut short -- by the body leaving
@@ -1974,7 +1975,7 @@ static void focus_exec(const struct em_focus_cmd *c)
 		return;
 	}
 	g_leg_silent = c->silent;
-	outcome = focus_run(want, c->target, &STOCK);
+	outcome = focus_run(want, c->target, &STOCK, 0);
 
 	if (outcome == SERVO_ABORTED) {
 		/* Cut short.  The Move itself produces no event -- it did not
