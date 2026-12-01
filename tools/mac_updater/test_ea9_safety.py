@@ -220,7 +220,7 @@ class SafetyTests(unittest.TestCase):
             def start(self, version):
                 self.started = tuple(version)
         dev = ProtocolFake(fail_at=2)
-        image = bytearray(b"firmware")
+        image = bytearray(b"\xA5" * 128)
         image[:8] = (0x20001690).to_bytes(4, "little") + (ea9_safety.APP_BASE + 0x41).to_bytes(4, "little")
         with self.assertRaisesRegex(TimeoutError, "ACKs"):
             ea9_safety.flash_application_image(dev, bytes(image), (2, 4, 1))
