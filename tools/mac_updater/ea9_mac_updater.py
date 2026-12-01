@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 if getattr(sys, "frozen", False):
     BASE_DIR = sys._MEIPASS
-    EA9_BIN = os.path.join(BASE_DIR, "firmware", "ea9-rebuild-trace.bin")
+    EA9_BIN = os.path.join(BASE_DIR, "firmware", "ea9-rebuild-power.bin")
     FW_CS = os.path.join(BASE_DIR, "win_src", "Firmware.cs")
     WIN_DOCS_DIR = os.path.join(BASE_DIR, "win_docs")
     HW_IMG = os.path.join(BASE_DIR, "win_assets", "hw_version.jpg")
@@ -28,7 +28,7 @@ else:
     REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     sys.path.insert(0, os.path.join(REPO_DIR, "tools"))
     sys.path.insert(0, os.path.join(REPO_DIR, "tools", "win_updater"))
-    EA9_BIN = os.path.join(REPO_DIR, "build", "ea9-rebuild-trace.bin")
+    EA9_BIN = os.path.join(REPO_DIR, "build", "ea9-rebuild-power.bin")
     FW_CS = os.path.join(REPO_DIR, "tools", "win_updater", "src", "Firmware.cs")
     WIN_DOCS_DIR = os.path.join(REPO_DIR, "tools", "win_updater")
     HW_IMG = os.path.join(REPO_DIR, "tools", "win_updater", "assets", "hw_version.jpg")
@@ -754,7 +754,7 @@ class MainWindow(QMainWindow):
             self.trace_sha256 = hashlib.sha256(self.base_image).hexdigest()
         except Exception as e:
             self.base_image = None
-            self.status_lbl.setText(f"无法读取内置 TRACE 固件 ea9-rebuild-trace.bin：{e}")
+            self.status_lbl.setText(f"无法读取内置 TRACE 固件 ea9-rebuild-power.bin：{e}")
 
         self.apply_text()
         self.update_mode()
