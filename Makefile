@@ -61,6 +61,12 @@ OPT     := -O1
 # .rodata (rebuild/NOTES.md 6).
 CONFIG  := -DDEBUG
 LOGSRCS := src/diag.c src/trail.c
+else ifeq ($(BUILD),power)
+OBJDIR  := $(OUT)/obj-power
+TARGET  := $(OUT)/ea9-rebuild-power
+OPT     := -O1
+CONFIG  := -DDEBUG
+LOGSRCS := src/diag.c src/trail.c
 else ifeq ($(BUILD),release)
 OBJDIR  := $(OUT)/obj-release
 TARGET  := $(OUT)/ea9-rebuild-release
@@ -120,7 +126,7 @@ DEPS := $(OBJS:.o=.d)
 HOSTTEST := $(OUT)/hosttest
 
 all: $(TARGET).bin
-ifeq ($(BUILD),debug)
+ifneq ($(filter debug power,$(BUILD)),)
 	@grep -q SLPW $(TARGET).bin \
 	  && echo "  verified: shutdown = bus off + TX low + standby wait (SLPW marker)" \
 	  || { echo "  FAIL: no SLPW marker in the image"; exit 1; }
@@ -175,6 +181,9 @@ endif
 
 # `make release` is the same build with BUILD=release; `make debug` is a name
 # for the default so both configurations can be asked for the same way.
+power:
+	@$(MAKE) --no-print-directory BUILD=power all
+
 release:
 	@$(MAKE) --no-print-directory BUILD=release all
 
@@ -259,4 +268,4 @@ clean:
 
 -include $(DEPS)
 
-.PHONY: all debug release trace hosttest clean
+.PHONY: all debug power release trace hosttest clean
