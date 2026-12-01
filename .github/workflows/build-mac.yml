@@ -74,7 +74,7 @@ jobs:
 
       - name: Validate lens TXT format and firmware conversion
         run: |
-          python -m py_compile tools/mac_updater/ea9_mac_updater.py tools/mac_updater/lens_config_txt.py
+          python -m py_compile tools/mac_updater/ea9_mac_updater.py tools/mac_updater/lens_config_txt.py tools/decode_proto_diag.py
           PYTHONPATH=tools/win_updater:tools/mac_updater python -m unittest discover -s tools/mac_updater -p 'test_*.py' -v
 
       - name: Build .app and package .dmg
