@@ -1289,7 +1289,6 @@ int main(void)
 	check_retarget_reprofiles();
 	check_reversal_coast_window_is_bounded();
 	check_no_retarget_unchanged();
-	check_stock_post_arrival_hold();
 	check_holds_after_move();
 	check_reports_final_position();
 	check_arrival();
@@ -1489,6 +1488,8 @@ int main(void)
 	if (!r.trace_n) {
 		fail("no encoder trace recorded");
 	}
+
+	check_stock_post_arrival_hold();
 
 	printf("servo: %d failure(s)\n", failures);
 	return failures ? 1 : 0;
