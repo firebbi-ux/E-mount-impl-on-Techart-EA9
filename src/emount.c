@@ -2586,6 +2586,7 @@ void em_sleep_until_wake(void)
 {
 	uint32_t t0;
 	uint8_t  rx_low = 0;
+	uint8_t  shutdown_wait_done = 0;
 
 	em_eic_pause();
 	em_handshake_done = 0;
@@ -2626,6 +2627,16 @@ void em_sleep_until_wake(void)
 			while (em_pin_level(EM_PIN_BODY_CS)) {
 			}
 			cs_busy_ms += (uint32_t)(millis() - cs_wait_start);
+
+			/* The shutdown sequence is complete only after RXD has gone low,
+			 * the body has released BODY_CS, and the UART/TX shutdown has
+			 * already happened in powerdown_signal().  Keep the adapter powered
+			 * for three more seconds at this boundary, immediately before the
+			 * first standby entry.  Do not repeat this delay after a wake/retry. */
+			if (!shutdown_wait_done) {
+				delay_ms(3000u);
+				shutdown_wait_done = 1;
+			}
 
 			if (eic_sleep_count != 0xFFFFu) {
 				eic_sleep_count++;
