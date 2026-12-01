@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""macOS GUI flasher for the project-built EA9 TRACE test firmware and editable lens TXT files."""
+"""macOS GUI flasher for the project-built EA9 POWER shutdown-diagnostic firmware and editable lens TXT files."""
 
 import os
 import re
@@ -40,7 +40,7 @@ import lens_config_txt  # noqa: E402
 
 def _configure_diagnostics():
     try:
-        log_dir = os.path.join(os.path.expanduser("~"), "Library", "Logs", "EA9ProjectTRACE")
+        log_dir = os.path.join(os.path.expanduser("~"), "Library", "Logs", "EA9ProjectPOWER")
         os.makedirs(log_dir, exist_ok=True)
         log_path = os.path.join(log_dir, "ea9-trace-lab.log")
         logging.basicConfig(filename=log_path, level=logging.INFO,
@@ -747,14 +747,14 @@ class MainWindow(QMainWindow):
             with open(EA9_BIN, "rb") as bf:
                 self.base_image = bf.read()
             if not self.base_image or len(self.base_image) > 0x10000:
-                raise ValueError("TRACE image is empty or exceeds the application flash region")
+                raise ValueError("POWER image is empty or exceeds the application flash region")
             # The original updater stores lens calibration in the CfgAnchor block
             # inside the application image. Validate it before enabling any flash.
             cfgblock.find(self.base_image)
             self.trace_sha256 = hashlib.sha256(self.base_image).hexdigest()
         except Exception as e:
             self.base_image = None
-            self.status_lbl.setText(f"无法读取内置 TRACE 固件 ea9-rebuild-power.bin：{e}")
+            self.status_lbl.setText(f"无法读取内置 POWER 诊断固件 ea9-rebuild-power.bin：{e}")
 
         self.apply_text()
         self.update_mode()
@@ -870,15 +870,15 @@ class MainWindow(QMainWindow):
     def apply_text(self):
         v = self.declare_ver
         self.setWindowTitle(self._t(
-            "EA9 Project TRACE Lab — Calibration & Flasher",
-            "EA9 Project TRACE 实验室 — 参数校准与固件烧录"
+            "EA9 Project POWER Diagnostics — Firmware Flasher",
+            "EA9 Project POWER 诊断实验室 — 固件烧录"
         ))
         self.notes_lbl.setText(self._t("Release notes", "更新说明"))
         self.notes_box.setPlainText(self._t(
-            "PROJECT TRACE TEST BUILD\\nOriginal lens calibration UI restored: adapter version, single/multiple lens profiles, focal length, lens name and exit pupil.\\nLens calibration is encoded into the CfgAnchor block in the application image. The separate TRACE log region is preserved.\\nBase image SHA-256: " + str(self.trace_sha256),
-            "PROJECT TRACE 测试构建\\n已恢复原版镜头参数界面：转接环版本、单/多镜头配置、焦距、镜头名称和出瞳距离。\\n镜头参数会写入应用程序镜像内的 CfgAnchor 配置块；独立 TRACE 日志区保持不变。\\n基础固件 SHA-256：" + str(self.trace_sha256)
+            "PROJECT POWER SHUTDOWN DIAGNOSTIC BUILD\\nOriginal lens calibration UI restored: adapter version, single/multiple lens profiles, focal length, lens name and exit pupil.\\nLens calibration is encoded into the CfgAnchor block in the application image. The separate TRACE log region is preserved.\\nBase image SHA-256: " + str(self.trace_sha256),
+            "POWER 关机耗电诊断构建\\n已恢复原版镜头参数界面：转接环版本、单/多镜头配置、焦距、镜头名称和出瞳距离。\\n镜头参数会写入应用程序镜像内的 CfgAnchor 配置块；独立 TRACE 日志区保持不变。\\n基础固件 SHA-256：" + str(self.trace_sha256)
         ))
-        self.hw_lbl.setText(self._t("TRACE image:", "TRACE 固件："))
+        self.hw_lbl.setText(self._t("POWER diagnostic firmware:", "POWER 诊断固件："))
         how = self._t("How to choose?", "如何选择？")
         self.hw_help.setText(f'<a href="#">{how}</a>')
         self.focal_help.setText(f'<a href="#">{how}</a>')
@@ -1300,7 +1300,7 @@ class MainWindow(QMainWindow):
         try:
             hw, slots = self._collect_slots()
             # Patch the original updater's lens-calibration block into a copy of
-            # our project TRACE image; never modify the bundled base image.
+            # our project POWER diagnostic image; never modify the bundled base image.
             block = cfgblock.pack(hw, slots)
             at = cfgblock.find(self.base_image)
             patched = bytearray(self.base_image)
@@ -1328,12 +1328,12 @@ class MainWindow(QMainWindow):
                     f"{SLOT_APERTURES[i]}：{mm} mm，出瞳 {xpd:g} mm，“{name}”"
                 ))
         prompt = self._t(
-            "The project TRACE firmware will be flashed with these lens settings:\\n\\n"
+            "The project POWER 诊断固件 will be flashed with these lens settings:\\n\\n"
             + "\\n".join(lines)
             + f"\\n\\nPatched image: {len(patched)} bytes\\nSHA-256: {digest}\\n"
             + "The bootloader accepts sequential application-image writes, so this operation rewrites the TRACE application image with the new lens block. It does not write the bootloader or TRACE log region. Each DATA packet is ACKed; no READ follows the stream.\\n"
             + "Make a full 128 KiB backup first. Continue?",
-            "即将把以下镜头参数写入项目 TRACE 固件并烧录：\\n\\n"
+            "即将把以下镜头参数写入项目 POWER 诊断固件并烧录：\\n\\n"
             + "\\n".join(lines)
             + f"\\n\\n配置后镜像：{len(patched)} 字节\\nSHA-256：{digest}\\n"
             + "EA9 引导程序只支持连续写入应用镜像，因此本操作会将包含新镜头配置的 TRACE 应用镜像整体写入；不会写入引导区或 TRACE 日志区，每个 DATA 数据包收到 ACK 后继续，数据流结束后不再发送 READ。\\n"
