@@ -2644,8 +2644,9 @@ void em_sleep_until_wake(void)
 
 		/* millis() stops in EIC standby, so cs_busy_ms measures only time
 		 * spent spinning with BODY_CS high, not time asleep in WFI.
-		 * Persist after a genuine wake; never write flash in the shutdown
-		 * path or periodically while the camera is off. */
+		 * The one-shot CS_SPIN/EIC_ENTER marks above identify the path even
+		 * if shutdown never wakes.  Detailed counters are appended only
+		 * after a genuine wake; nothing is written periodically while off. */
 		diag_tally_mark(DIAG_MARK_CS_BUSY,
 		                (uint8_t)((cs_busy_ms / 1000u) > 255u
 		                          ? 255u : (cs_busy_ms / 1000u)));
