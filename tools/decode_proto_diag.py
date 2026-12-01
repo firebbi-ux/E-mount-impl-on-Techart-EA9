@@ -173,7 +173,11 @@ def summarise_motor(motr, dry=False):
 
 MARKS = {0xB0: "boot", 0xB2: "bus up", 0xB3: "handshake",
          0xB4: "0x16 acked", 0xB5: "PA23 driven high", 0xB6: "NO BODY",
-         0xB7: "TX driven low", 0xB8: "standby wait", 0xB9: "woke"}
+         0xB7: "TX driven low", 0xB8: "standby wait", 0xB9: "woke",
+         0xBA: "CS busy seconds (post-wake)", 0xBB: "WFI entries (post-wake)",
+         0xBC: "wake handshake retries (post-wake)",
+         0xBD: "CS high: entered busy-spin loop",
+         0xBE: "entered EIC/WFI sleep"}
 
 
 def summarise_tally(blob, tally_off):
@@ -236,6 +240,12 @@ def summarise_tally(blob, tally_off):
             elif code == 0xB9:
                 kind = {0x0B: "short init", 0x01: "FULL init"}.get(data, "")
                 n += f" (first id {data:#04x}{', ' + kind if kind else ''})"
+            elif code == 0xBA:
+                n += f" ({data} s)"
+            elif code == 0xBB:
+                n += f" ({data} entries)"
+            elif code == 0xBC:
+                n += f" ({data} retries)"
             names.append(n)
         reached = {c for c, _ in got}
         if not milestones:
@@ -1060,10 +1070,17 @@ SLOT_SIZE = 0x800
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "dumps/proto.bin"
     blob = open(path, "rb").read()
+    source_size = len(blob)
+    # The macOS updater saves a complete 128 KiB flash image.  The protocol
+    # diagnostic occupies four 2 KiB trail slots plus one 256-byte tally row
+    # at 0x16000..0x18100; accept that full image directly.
+    if source_size == 0x20000:
+        blob = blob[0x16000:0x18100]
     slots = max(1, (len(blob) - 0x100) // SLOT_SIZE)
 
-    print(f"{path}: {len(blob)} bytes, "
-          f"{slots} trail slot(s) + tally\n")
+    print(f"{path}: {source_size} bytes"
+          + (f" (diagnostic region {len(blob)} bytes)" if source_size == 0x20000 else "")
+          + f", {slots} trail slot(s) + tally\n")
 
     for k in range(slots):
         chunk = blob[k * SLOT_SIZE:(k + 1) * SLOT_SIZE]
