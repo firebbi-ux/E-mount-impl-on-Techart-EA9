@@ -38,7 +38,7 @@
  *   0x07 pl[0]        01, native device class -- on an a9 II this enables
  *                     video AF (stills AF then runs as Scans)
  *   0x07 pl[6]        firmware version, BCD 0x24 (2.4)
- *   0x07 pl[9..10]    lens ID 234 (0x00EA) + lens-config index, stock EA9 ID
+ *   0x07 pl[9..10]    lens ID 234 (0x00EA), fixed stock EA9 ID
  *   0x07 pl[19..22]   zero, as Yongnuo 50 DF: an A7 IV turns this pair into
  *                     the operands of focus record 0x1E (msg_0x07.md)
  *   0x08 pl[0..200]   the Yongnuo 50 mm DF payload as it sends it (template
