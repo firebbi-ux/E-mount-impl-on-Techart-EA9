@@ -399,7 +399,8 @@ static void check_reports_final_position(void)
 		.boost_up = 12, .boost_down = 8, .boost_max = 800,
 		.duty_floor = 200, .duty_max = 800,
 		.stall_ms = 300,
-		.timeout_ms = 3000, .tolerance = 12, .settle_counts = 40, .aim_ahead = 0, .noise = 8,
+		.timeout_ms = 3000, .tolerance = 12, .settle_counts = 40,
+		.stall_counts_as_arrival = 1, .aim_ahead = 0, .noise = 8,
 		.pump = count_pump,
 	};
 	struct servo_result r;
