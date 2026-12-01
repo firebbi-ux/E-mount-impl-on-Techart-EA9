@@ -406,7 +406,8 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 			/* Stopped, but near enough.  See settle_counts: the
 			 * mechanism has a resolution and running out of ways
 			 * to get closer than it is not a failure. */
-			out->outcome = (cfg->settle_counts
+			out->outcome = (cfg->stall_counts_as_arrival
+			                && cfg->settle_counts
 			                && err <= cfg->settle_counts)
 			               ? SERVO_OK : SERVO_STALL;
 			break;
