@@ -1696,15 +1696,10 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * a run-out that long keeps the whole window at constant speed.  The
 	 * run-up is the same length: the driven time constant (26 ms) is close
 	 * to stop_ms, so reaching speed takes about as far. */
-	/* Keep the optical run-up/run-out geometry at the proven 30 ms baseline. */
-	runout = v * 30 / 1000;
-	runup  = runout;
-	if (runout < SCAN_RUNOUT_COUNTS) {
-		runout = SCAN_RUNOUT_COUNTS;
-	}
-	if (runup < SCAN_RUNUP_COUNTS) {
-		runup = SCAN_RUNUP_COUNTS;
-	}
+	/* AF-S experiment: use the two decoded Scan endpoints as the actual
+	 * servo targets.  No synthetic run-up/run-out extension. */
+	runup = 0;
+	runout = 0;
 
 	/* The sweep runs from `first` to `second` (Yongnuo FUN_0800a820 /
 	 * FUN_0800a692).  Endpoint form: A to B, and B to A when
@@ -1722,13 +1717,11 @@ static void focus_scan(const struct em_focus_cmd *c)
 		second = focus_em06_to_counts(c->scan_b);
 	}
 
-	/* Run-up beyond `first`, run-out beyond `second`, both outside the
-	 * window.  Where the window reaches a travel end there is no room for
-	 * them and the clamp below cuts them short; the sweep then slows over
-	 * the last part of the window rather than running into the stop. */
+	/* The stock Scan command supplies two endpoints.  Treat them as the
+	 * two servo targets rather than inventing positions outside the window. */
 	dir    = (second > first) ? 1 : -1;
-	start  = first  - dir * runup;
-	finish = second + dir * runout;
+	start  = first;
+	finish = second;
 
 	/* Bit 3 (endpoint form): start from whichever end is nearer. */
 	if (!(c->scan_flags & 0x01u) && (c->scan_flags & 0x08u)) {
@@ -1763,24 +1756,8 @@ static void focus_scan(const struct em_focus_cmd *c)
 	em_set_scan_state(EM_SCAN_IDLE);
 	em_scan_launch();
 
-	/* Leg 1: get to the run-up point, fast.  focus_run is blocking, so the
-	 * sweep cannot start before it ends.
-	 *
-	 * It does not need the precision of a Move -- anywhere outside the
-	 * run-up point will do -- and with the Move profile it took 374-538 ms
-	 * for 1000-1900 counts against 144-200 ms for the sweep (dump12): the
-	 * slow run the wrong way that the body then waits out on every rescan.
-	 * Yongnuo runs this leg at a fixed top speed.  So: full speed, braking
-	 * only near the end, and an arrival band SCAN_APPROACH_TOL either side
-	 * of a point SCAN_APPROACH_TOL beyond the run-up point, away from the
-	 * window -- so the band never reaches into the run-up, whichever way
-	 * this leg travels. */
-	start -= sweep_dir * SCAN_APPROACH_TOL;
-	if (start < 0) {
-		start = 0;
-	} else if (start > FOCUS_TRAVEL_COUNTS) {
-		start = FOCUS_TRAVEL_COUNTS;
-	}
+	/* Leg 1 reaches the first decoded endpoint.  This is deliberately a
+	 * true first-target stage; 0x20 is not sent until that move settles. */
 	g_live_cfg           = STOCK;
 	g_live_cfg.v_cruise  = SCAN_V_MAX;
 	g_live_cfg.boost_up  = SCAN_BOOST_UP;
@@ -1811,7 +1788,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
-	g_live_cfg.stop_ms  = 22;  /* stock-like e/22 deceleration for the AF-S sweep endpoint */
+	g_live_cfg.stop_ms  = 30;  /* retain the measured baseline; isolate target semantics */
 	/* AF-S Scan parameter candidate: tighten sweep arrival and settled bands.
 	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
 	g_live_cfg.tolerance = 8;
