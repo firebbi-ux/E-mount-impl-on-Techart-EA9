@@ -2555,7 +2555,7 @@ static void em_session_reset(void)
  * line rather than a body -- and the caller goes back to waiting. */
 static uint8_t em_wake_handshake(void)
 {
-	uint32_t t;
+	uint32_t t0;
 
 	PORT->Group[0].OUTSET.reg = (1u << EM_PIN_LENS_CS);
 	/* Our TX, the body's RXD, idles high.  This flushes the receive ring --
@@ -2564,7 +2564,12 @@ static uint8_t em_wake_handshake(void)
 	 * sends no data until that handshake is over. */
 	em_uart_resume();
 
-	for (t = 0; t < EM_0C_WAIT_US; t++) {
+	/* Bound this by elapsed time, not loop iterations.  A GPIO read and
+	 * the loop body take longer than one microsecond on the MCU; counting
+	 * iterations silently extends the wake window and can accept a long
+	 * chip-select glitch as a real wake. */
+	t0 = micros();
+	while ((uint32_t)(micros() - t0) < EM_0C_WAIT_US) {
 		if (!em_pin_level(EM_PIN_BODY_CS)) {
 			delay_us(EM_0C_READY_US);
 			PORT->Group[0].OUTCLR.reg = (1u << EM_PIN_LENS_CS);
