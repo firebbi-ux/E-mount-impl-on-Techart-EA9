@@ -1811,7 +1811,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	g_live_cfg.v_cruise = v;
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
-	g_live_cfg.stop_ms  = 30;  /* preserve the original sweep braking profile */
+	g_live_cfg.stop_ms  = 22;  /* stock-like e/22 deceleration for the AF-S sweep endpoint */
 	/* AF-S Scan parameter candidate: tighten sweep arrival and settled bands.
 	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
 	g_live_cfg.tolerance = 8;
