@@ -162,6 +162,13 @@ uint32_t diag_boot_tally(uint32_t rcause);
  * real power-off shows SLEEP and nothing after it. */
 #define DIAG_MARK_SLEEP     0xB8u
 #define DIAG_MARK_WAKE      0xB9u
+/* Written only after the next genuine wake, so shutdown itself never
+ * incurs a flash write.  CS_BUSY is whole seconds spent spinning while
+ * BODY_CS was high (saturated at 255); EIC_SLEEP counts WFI entries;
+ * WAKE_RETRY counts rejected wake handshakes. */
+#define DIAG_MARK_CS_BUSY   0xBAu
+#define DIAG_MARK_EIC_SLEEP 0xBBu
+#define DIAG_MARK_WAKE_RETRY 0xBCu
 /* NO BODY.  em_init blocks in a bare `while (!chip_select)` loop, so a boot on
  * a bench supply or on the USB flasher writes page 0 and then waits forever --
  * which in the trail is indistinguishable from a camera that cut power before
