@@ -1667,7 +1667,7 @@ static void focus_report_cut(uint8_t running, uint8_t drive_param)
 
 static void focus_scan(const struct em_focus_cmd *c)
 {
-	int32_t first, second, dir, start, finish, window_end, v, runup, runout;
+	int32_t first, second, dir, start, finish, window_end, v;
 	int8_t sweep_dir;
 	uint8_t outcome;
 
@@ -1698,8 +1698,6 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * to stop_ms, so reaching speed takes about as far. */
 	/* AF-S experiment: use the two decoded Scan endpoints as the actual
 	 * servo targets.  No synthetic run-up/run-out extension. */
-	runup = 0;
-	runout = 0;
 
 	/* The sweep runs from `first` to `second` (Yongnuo FUN_0800a820 /
 	 * FUN_0800a692).  Endpoint form: A to B, and B to A when
