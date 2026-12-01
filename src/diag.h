@@ -169,6 +169,11 @@ uint32_t diag_boot_tally(uint32_t rcause);
 #define DIAG_MARK_CS_BUSY   0xBAu
 #define DIAG_MARK_EIC_SLEEP 0xBBu
 #define DIAG_MARK_WAKE_RETRY 0xBCu
+/* Persist the branch taken BEFORE entering the wait.  These one-shot marks
+ * survive a shutdown that never wakes: CS_SPIN means BODY_CS was high and
+ * the CPU entered the polling loop; EIC_ENTER means it reached WFI. */
+#define DIAG_MARK_CS_SPIN    0xBDu
+#define DIAG_MARK_EIC_ENTER  0xBEu
 /* NO BODY.  em_init blocks in a bare `while (!chip_select)` loop, so a boot on
  * a bench supply or on the USB flasher writes page 0 and then waits forever --
  * which in the trail is indistinguishable from a camera that cut power before
