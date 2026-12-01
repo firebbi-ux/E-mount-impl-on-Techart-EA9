@@ -303,6 +303,7 @@ struct servo_cfg {
 	 * it is within tolerance, and only accepts the wider band when it has
 	 * demonstrably stopped being able to do better. */
 	int16_t  settle_counts;
+	uint8_t  stall_counts_as_arrival;
 
 	/* THE TRAVEL ENDS, absolute counts, when ends_settle is set.  A leg
 	 * whose target is at or beyond an end is done as soon as the mechanism
