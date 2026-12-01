@@ -75,7 +75,7 @@ void em_poll(void);
 /* A7R3 PDAF identity-isolation probe.
  *
  * Keep 0x07 pl[0] = 01 and every other protocol field unchanged, but report
- * the stock LM-EA9 lens ID 0x00EA (plus the configured lens index, as before)
+ * the fixed stock LM-EA9 lens ID 0x00EA for every configured focal length
  * instead of the custom third-party ID 0xC563..0xC56A.
  *
  * This is a one-variable experiment: it tests whether the A7R3's PDAF
