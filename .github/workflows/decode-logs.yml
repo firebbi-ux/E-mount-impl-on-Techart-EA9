@@ -1,0 +1,89 @@
+name: Decode EA9 Flash Logs
+
+on:
+  workflow_dispatch:
+    inputs:
+      bin_path:
+        description: '指定要解码的 .bin 路径（留空则自动选取 logs/ 下最新提交的 .bin）'
+        required: false
+        default: ''
+  push:
+    paths:
+      - 'logs/*.bin'
+      - '.github/workflows/decode-logs.yml'
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Locate target .bin and decode all diag/trace pages
+        run: |
+          mkdir -p out_decode
+
+          TARGET="${{ github.event.inputs.bin_path }}"
+          if [ -z "$TARGET" ]; then
+            TARGET=$(python3 - <<'PY'
+          import glob, os, subprocess
+          cands = [p for p in glob.glob("logs/*.bin") if "original" not in os.path.basename(p)]
+          if not cands:
+              cands = glob.glob("logs/*.bin")
+          if not cands:
+              raise SystemExit("logs/ 目录下未找到任何 .bin 文件")
+          def commit_ts(p):
+              out = subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", p], text=True).strip()
+              return int(out) if out.isdigit() else 0
+          cands.sort(key=commit_ts, reverse=True)
+          print(cands[0])
+          PY
+            )
+          fi
+
+          echo "Target BIN: $TARGET" | tee out_decode/00_info.txt
+          ls -lh "$TARGET" | tee -a out_decode/00_info.txt
+
+          echo "=== 1. Running tools/decode_diag.py ==="
+          if [ -f tools/decode_diag.py ]; then
+            python3 tools/decode_diag.py "$TARGET" > out_decode/01_diag_pages.txt 2>&1 || true
+            # 若 decode_diag.py 需要额外参数或切片，顺便保存脚本用法以备查
+            python3 tools/decode_diag.py --help > out_decode/01_diag_help.txt 2>&1 || true
+          else
+            echo "tools/decode_diag.py not found" > out_decode/01_diag_pages.txt
+          fi
+
+          echo "=== 2. Running tools/ea9_trace_decode.py ==="
+          if [ -f tools/ea9_trace_decode.py ]; then
+            python3 tools/ea9_trace_decode.py "$TARGET" > out_decode/02_trace_pages.txt 2>&1 || true
+          else
+            echo "tools/ea9_trace_decode.py not found" > out_decode/02_trace_pages.txt
+          fi
+
+          echo "=== 3. Writing GitHub Step Summary ==="
+          {
+            echo "## Decoded Target: \`$TARGET\`"
+            echo ""
+            echo "### 01_diag_pages.txt (MODE_PAGE / FOCUS_PAGE / M34_PAGE / NORM_PAGE)"
+            echo '```text'
+            head -n 300 out_decode/01_diag_pages.txt
+            echo '```'
+            echo ""
+            echo "### 02_trace_pages.txt (TRACE Snapshots)"
+            echo '```text'
+            head -n 200 out_decode/02_trace_pages.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload decoded text logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: decoded-ea9-logs
+          path: out_decode/*
