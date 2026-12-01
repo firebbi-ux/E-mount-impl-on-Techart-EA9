@@ -119,6 +119,8 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 	int32_t  duty    = 0;
 	int32_t  boost   = 0;      /* the climbing floor; see servo.h */
 	uint8_t  n_still = 0;      /* consecutive steps meeting the arrival test */
+	uint8_t  post_hold = 0;    /* arrived; keep closed-loop control active */
+	uint32_t t_arrival = 0;
 
 	/* The reversal brake window.  Only a genuine slam goes through it now;
 	 * see cfg->reverse_brake_above. */
@@ -257,6 +259,9 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 					              + (int32_t)ns * cfg->aim_ahead;
 					t_leg       = now;
 					t_last_move = now;
+					post_hold   = 0;
+					t_arrival   = 0;
+					n_still     = 0;
 
 					/* The integral is NOT cleared here.
 					 * A body re-issuing targets every
@@ -360,8 +365,18 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 		 * within a millisecond and prove nothing. */
 		if (servo_settled(cfg, aim - pos, v_meas)) {
 			if (n_still >= cfg->arrive_steps) {
-				out->outcome = SERVO_OK;
-				break;
+				if (!cfg->hold_ms) {
+					out->outcome = SERVO_OK;
+					break;
+				}
+				if (!post_hold) {
+					post_hold = 1;
+					t_arrival = now;
+					n_still = 0;
+				} else if ((uint32_t)(now - t_arrival) >= cfg->hold_ms) {
+					out->outcome = SERVO_OK;
+					break;
+				}
 			}
 		} else {
 			n_still = 0;
@@ -384,11 +399,11 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 			break;
 		}
 
-		if ((uint32_t)(now - t_leg) >= cfg->timeout_ms) {
+		if (!post_hold && (uint32_t)(now - t_leg) >= cfg->timeout_ms) {
 			out->outcome = SERVO_TIMEOUT;
 			break;
 		}
-		if (cfg->total_ms && (uint32_t)(now - t0) >= cfg->total_ms) {
+		if (cfg->total_ms && (uint32_t)(now - t0) >= (uint32_t)cfg->total_ms + cfg->hold_ms) {
 			out->outcome = SERVO_TIMEOUT;
 			break;
 		}
@@ -397,7 +412,7 @@ void servo_move_rel(int32_t delta, const struct servo_cfg *cfg,
 		 * climb through the breakaway band -- sitting still while the
 		 * duty rises is what starting looks like, not what failing
 		 * looks like. */
-		if ((uint32_t)(now - t_last_move) >= cfg->stall_ms) {
+		if (!post_hold && (uint32_t)(now - t_last_move) >= cfg->stall_ms) {
 			int32_t err = target - pos;
 
 			if (err < 0) {

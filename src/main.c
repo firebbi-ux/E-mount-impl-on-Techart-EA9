@@ -1769,6 +1769,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * true first-target stage; 0x20 is not sent until that move settles. */
 	g_live_cfg           = STOCK;
 	g_live_cfg.v_cruise  = SCAN_V_MAX;
+	g_live_cfg.hold_ms    = 300;  /* stock-derived active post-arrival hold */
 	g_live_cfg.boost_up  = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
 	g_live_cfg.stop_ms   = SCAN_APPROACH_STOP_MS;
@@ -1794,6 +1795,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	                    window_end, sweep_dir);
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
+	g_live_cfg.hold_ms   = 300;  /* stock-derived active post-arrival hold */
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
 	g_live_cfg.stop_ms  = 30;  /* retain the measured baseline; isolate target semantics */

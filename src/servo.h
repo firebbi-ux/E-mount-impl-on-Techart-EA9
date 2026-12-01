@@ -354,7 +354,8 @@ struct servo_cfg {
 	 * ramp before it did its job. */
 	uint16_t stall_ms;
 	uint16_t timeout_ms;
-	uint16_t total_ms;       /* across every leg; 0 = none */
+	uint16_t total_ms;
+	uint16_t hold_ms;          /* active position hold after arrival; 0 = disabled */       /* across every leg; 0 = none */
 
 	/* Called every iteration with the reading just taken.  On a camera it
 	 * is not optional -- see the note on cfg->pump in a measurement run. */

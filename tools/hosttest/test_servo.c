@@ -73,6 +73,33 @@ extern int    sim_released;
 uint32_t millis(void);
 #define host_tick millis
 
+static void check_stock_post_arrival_hold(void)
+{
+	struct servo_cfg cfg = SAFE;
+	struct servo_result r;
+
+	cfg.hold_ms = 300;
+	sim_reset();
+	pump_calls = 0;
+	servo_move_rel(2000, &cfg, &r);
+
+	if (r.outcome != SERVO_OK) {
+		fail("300 ms active hold: outcome %s, expected OK", NAME[r.outcome]);
+	}
+	if (r.ms < 300) {
+		fail("300 ms active hold: move returned after %u ms", r.ms);
+	}
+	/* The protocol pump must keep running throughout the hold.  A delay
+	 * after servo_move_rel() would add time but would not service it. */
+	if (pump_calls < 250) {
+		fail("300 ms active hold: only %u pump calls; hold did not run in the servo loop",
+		     pump_calls);
+	}
+	if (r.end < 1800 || r.end > 2200) {
+		fail("300 ms active hold: ended at %ld, not near target 2000", (long)r.end);
+	}
+}
+
 static void check_holds_after_move(void)
 {
 	struct servo_cfg cfg = SAFE;
@@ -1262,6 +1289,7 @@ int main(void)
 	check_retarget_reprofiles();
 	check_reversal_coast_window_is_bounded();
 	check_no_retarget_unchanged();
+	check_stock_post_arrival_hold();
 	check_holds_after_move();
 	check_reports_final_position();
 	check_arrival();
