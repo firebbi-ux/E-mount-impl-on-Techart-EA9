@@ -44,7 +44,8 @@ static const struct servo_cfg SAFE = {
 	.boost_max  = 800,
 	.duty_floor = 200,
 	.duty_max   = 2560 * 50 / 100,
-	.tolerance = 12, .settle_counts = 40, .aim_ahead = 0,
+	.tolerance = 12, .settle_counts = 40,
+	.stall_counts_as_arrival = 1, .aim_ahead = 0,
 	.noise     = 8,
 	.stall_ms  = 300,
 	/* 3000, matching src/main.c.  It was 1200, which is a value the
