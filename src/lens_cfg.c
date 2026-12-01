@@ -128,7 +128,7 @@ void lens_cfg_apply(uint8_t idx)
 	char c = 1;
 
 	uint16_t id = (uint16_t)(em_msg_07[EM07_LENS_ID]
-	                         | (em_msg_07[EM07_LENS_ID + 1u] << 8));
+	                         | (em_msg_07[EM07_LENS_ID + 1u] << 8)) + idx;
 
 	em_msg_07[EM07_LENS_ID]      = (uint8_t)id;
 	em_msg_07[EM07_LENS_ID + 1u] = (uint8_t)(id >> 8);
