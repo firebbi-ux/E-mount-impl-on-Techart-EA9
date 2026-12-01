@@ -626,7 +626,11 @@ class MainWindow(QMainWindow):
         self.save_lens_btn = QPushButton()
         self.save_lens_btn.setMinimumHeight(38)
         self.save_lens_btn.clicked.connect(self.on_save_lens_config)
-        for button in (self.load_lens_btn, self.save_lens_btn):
+        self.write_config_only_btn = QPushButton()
+        self.write_config_only_btn.setEnabled(False)
+        self.write_config_only_btn.setMinimumHeight(38)
+        self.write_config_only_btn.clicked.connect(self.on_write_lens_config)
+        for button in (self.load_lens_btn, self.save_lens_btn, self.write_config_only_btn):
             button.setStyleSheet(
                 "QPushButton { background-color: #285d59; color: #e5f5f1; "
                 "border: 1px solid #43877e; border-radius: 8px; "
@@ -637,6 +641,7 @@ class MainWindow(QMainWindow):
                 "border-color: #52625f; }"
             )
             backup_actions.addWidget(button)
+        backup_actions.addWidget(self.write_config_only_btn)
         backup_actions.addStretch(1)
 
         self.firmware_group = QGroupBox()
@@ -681,8 +686,8 @@ class MainWindow(QMainWindow):
             "left: 12px; padding: 0 5px; }"
         )
 
-        action_row.addWidget(self.lens_group, 1)
-        action_row.addWidget(self.firmware_group, 1)
+        action_row.addWidget(self.lens_group, 3)
+        action_row.addWidget(self.firmware_group, 2)
         lay.addLayout(action_row)
 
         # 自选固件路径：选择只做本地校验，写入必须由用户单独触发。
@@ -713,17 +718,6 @@ class MainWindow(QMainWindow):
         primary_row = QHBoxLayout()
         primary_row.setContentsMargins(0, 8, 0, 4)
         primary_row.addStretch()
-        self.write_config_only_btn = QPushButton()
-        self.write_config_only_btn.setEnabled(False)
-        self.write_config_only_btn.setMinimumHeight(42)
-        self.write_config_only_btn.setStyleSheet(
-            "QPushButton { background-color: #287d70; color: white; "
-            "font-weight: 600; border: 1px solid #39988a; border-radius: 7px; padding: 8px 18px; } "
-            "QPushButton:hover { background-color: #359487; } "
-            "QPushButton:disabled { background-color: #526477; color: #c0c8d0; }"
-        )
-        self.write_config_only_btn.clicked.connect(self.on_write_lens_config)
-        primary_row.addWidget(self.write_config_only_btn, 0, Qt.AlignCenter)
         self.write_lens_btn = QPushButton()
         self.write_lens_btn.setEnabled(False)
         self.write_lens_btn.setMinimumHeight(42)
@@ -912,7 +906,7 @@ class MainWindow(QMainWindow):
         self.save_lens_btn.setText(self._t("Save lens configuration file", "保存镜头配置文件"))
         self.restore_btn.setText(self._t("Restore firmware from backup", "从备份恢复固件"))
         self.write_config_only_btn.setText(self._t(
-            "Write lens configuration only", "只写入镜头配置"
+            "Write lens configuration", "写入镜头配置"
         ))
         self.write_lens_btn.setText(self._t(
             "Write bundled firmware + lens configuration", "写入内置固件和镜头配置"
@@ -929,10 +923,11 @@ class MainWindow(QMainWindow):
         self._refresh_custom_firmware_label()
         # 组内等宽：以本组最长标签为基准，左右两组独立计算。
         lens_width = max(self.load_lens_btn.sizeHint().width(),
-                         self.save_lens_btn.sizeHint().width()) + 28
+                         self.save_lens_btn.sizeHint().width(),
+                         self.write_config_only_btn.sizeHint().width()) + 28
         firmware_width = max(self.backup_btn.sizeHint().width(),
                              self.restore_btn.sizeHint().width()) + 28
-        for button in (self.load_lens_btn, self.save_lens_btn):
+        for button in (self.load_lens_btn, self.save_lens_btn, self.write_config_only_btn):
             button.setFixedWidth(lens_width)
         for button in (self.backup_btn, self.restore_btn):
             button.setFixedWidth(firmware_width)
