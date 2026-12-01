@@ -7,6 +7,7 @@
 #   make            DEBUG image   -> build/ea9-rebuild.bin
 #   make release    RELEASE image -> build/ea9-rebuild-release.bin
 #   make trace      TRACE investigation image -> build/ea9-rebuild-trace.bin
+#   make power      POWER shutdown-diagnostic image -> build/ea9-rebuild-power.bin
 #   make hosttest   run the host test suite (emount, servo, no-body,
 #                   init, focus map/distance/prediction)
 #   make clean
@@ -14,7 +15,8 @@
 # THREE configurations, deliberately separated by object directory:
 #
 #   | | optimisation | flash logging |
-#   | debug   | -O1 -DDEBUG | diagnostic LOG enabled |
+#   | debug   | -O1 -DDEBUG | diagnostic LOG enabled
+#   | power   | -O1 -DDEBUG | diagnostic LOG + persistent shutdown branch marks |
 #   | release | -O2 -DEA9_NO_LOG -DNDEBUG | no LOG writer at all |
 #   | trace   | -O2 -DEA9_NO_LOG -DEA9_TRACE -DNDEBUG | TRACE-only snapshot writer |
 #
