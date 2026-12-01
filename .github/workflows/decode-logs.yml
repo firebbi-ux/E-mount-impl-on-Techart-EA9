@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Locate target .bin and decode all diag/trace pages
+      - name: Locate target .bin, trace decoder, and diag region
         run: |
           mkdir -p out_decode
 
@@ -49,36 +49,75 @@ jobs:
           fi
 
           echo "Target BIN: $TARGET" | tee out_decode/00_info.txt
-          ls -lh "$TARGET" | tee -a out_decode/00_info.txt
+          find . -maxdepth 4 -name "*.py" | sort >> out_decode/00_info.txt
 
-          echo "=== 1. Running tools/decode_diag.py ==="
-          if [ -f tools/decode_diag.py ]; then
-            python3 tools/decode_diag.py "$TARGET" > out_decode/01_diag_pages.txt 2>&1 || true
-            # 若 decode_diag.py 需要额外参数或切片，顺便保存脚本用法以备查
-            python3 tools/decode_diag.py --help > out_decode/01_diag_help.txt 2>&1 || true
+          # 1. 自动查找并运行 trace 解码器
+          TRACE_DEC=$(find . -maxdepth 4 -name "*trace*decode*.py" | head -n 1)
+          echo "Trace decoder: $TRACE_DEC" >> out_decode/00_info.txt
+          if [ -n "$TRACE_DEC" ]; then
+            python3 "$TRACE_DEC" "$TARGET" > out_decode/02_trace_pages.txt 2>&1 || true
           else
-            echo "tools/decode_diag.py not found" > out_decode/01_diag_pages.txt
+            echo "No *trace*decode*.py found" > out_decode/02_trace_pages.txt
           fi
 
-          echo "=== 2. Running tools/ea9_trace_decode.py ==="
-          if [ -f tools/ea9_trace_decode.py ]; then
-            python3 tools/ea9_trace_decode.py "$TARGET" > out_decode/02_trace_pages.txt 2>&1 || true
-          else
-            echo "tools/ea9_trace_decode.py not found" > out_decode/02_trace_pages.txt
-          fi
+          # 2. 扫描 0x16000..0x20000 闪存占用与 EM_DIAG_MAGIC 位置并调用 decode_diag.py
+          python3 - "$TARGET" > out_decode/01_diag_pages.txt 2>&1 <<'PY'
+          import os, re, struct, subprocess, sys
+          target = sys.argv[1]
+          b = open(target, "rb").read()
+          print(f"Image size: {len(b)} bytes")
 
-          echo "=== 3. Writing GitHub Step Summary ==="
+          print("\n=== Flash non-FF blocks (0x16000..0x20000) ===")
+          for off in range(0x16000, len(b), 0x400):
+              blk = b[off:off+0x400]
+              non_ff = sum(1 for x in blk if x != 0xFF)
+              if non_ff:
+                  print(f"  0x{off:05x}..0x{off+0x3ff:05x}: {non_ff}/1024 bytes, head={blk[:16].hex(' ')}")
+
+          magic = None
+          if os.path.exists("src/diag.h"):
+              txt = open("src/diag.h", "r", encoding="utf-8", errors="ignore").read()
+              m = re.search(r"#define\s+EM_DIAG_MAGIC\s+(0x[0-9a-fA-F]+)", txt)
+              if m:
+                  magic = int(m.group(1), 16)
+                  print(f"\nEM_DIAG_MAGIC = 0x{magic:08x}")
+
+          if magic is not None:
+              pat = struct.pack("<I", magic)
+              hits = [i for i in range(0, len(b) - 4, 4) if b[i:i+4] == pat]
+              print(f"Magic hits: {[hex(x) for x in hits]}")
+              if hits and os.path.exists("tools/decode_diag.py"):
+                  for base in sorted(set(h & ~0x1FFF for h in hits)):
+                      slice_path = f"/tmp/diag_{base:05x}.bin"
+                      open(slice_path, "wb").write(b[base:base+0x2000])
+                      res = subprocess.run(["python3", "tools/decode_diag.py", slice_path],
+                                           capture_output=True, text=True)
+                      print(f"\n--- decode_diag.py on slice 0x{base:05x}..0x{base+0x1fff:05x} ---")
+                      print(res.stdout or res.stderr)
+
+          if os.path.exists("tools/decode_diag.py"):
+              h = subprocess.run(["python3", "tools/decode_diag.py", "--help"],
+                                 capture_output=True, text=True)
+              print("\n--- decode_diag.py --help ---")
+              print(h.stdout or h.stderr)
+          PY
+
           {
             echo "## Decoded Target: \`$TARGET\`"
             echo ""
-            echo "### 01_diag_pages.txt (MODE_PAGE / FOCUS_PAGE / M34_PAGE / NORM_PAGE)"
+            echo "### 00_info.txt"
             echo '```text'
-            head -n 300 out_decode/01_diag_pages.txt
+            cat out_decode/00_info.txt
             echo '```'
             echo ""
             echo "### 02_trace_pages.txt (TRACE Snapshots)"
             echo '```text'
-            head -n 200 out_decode/02_trace_pages.txt
+            head -n 350 out_decode/02_trace_pages.txt
+            echo '```'
+            echo ""
+            echo "### 01_diag_pages.txt (Flash Scan & Diag Pages)"
+            echo '```text'
+            head -n 250 out_decode/01_diag_pages.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
