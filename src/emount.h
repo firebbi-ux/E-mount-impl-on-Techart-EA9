@@ -72,28 +72,16 @@ void em_poll(void);
 #define EM_0C_WAIT_US    200000u
 #define EM_0C_READY_US   200u
 
-/* The lens ID we report in message 0x07 payload[9..10], u16 LE -- 50531
- * (0xC563), in the template (emount_packets.c).  Our own number, no longer
- * Yongnuo's 0xC540, but still in the third-party block: an A7 IV classes
- * 0xC000-0xFFFF (low 12 bits not 0xFFF) as third-party (lens_id.md), the
- * class 0xC540 was in, so its treatment does not change.
+/* A7R3 PDAF identity-isolation probe.
  *
- * Stock is 234 (0x00EA), in the legacy/A-mount range that every measured
- * ADAPTER sits in -- the two Viltrox EF adapters report 78.  Native E-mount
- * lenses are 0x8xxx and third-party natives sit in their own high block; both
- * Yongnuo lenses report 50496 (0xC540) despite being different focal lengths
- * and different formats.
+ * Keep 0x07 pl[0] = 01 and every other protocol field unchanged, but report
+ * the stock LM-EA9 lens ID 0x00EA (plus the configured lens index, as before)
+ * instead of the custom third-party ID 0xC563..0xC56A.
  *
- * EXPERIMENT: the a9 II drives this adapter's focus through message 0x04 and
- * has never sent a 0x1B, while Yongnuo lenses are driven through 0x1B.  Neither
- * capability mask explains it -- the body offers all 64 ids and we advertise
- * 0x1B.  The lens ID is the next discriminator: if the body selects its focus
- * channel by ID space, this changes it.
- *
- * Note pl[0] is a SECOND discriminator on the same theme: 0x01 on all three
- * natives measured, 0x02 on all three adapters.  Left alone so this run has one
- * variable; it is the obvious follow-up if the ID alone changes nothing. */
-
+ * This is a one-variable experiment: it tests whether the A7R3's PDAF
+ * compatibility decision depends on the Lens ID.  It is not yet a production
+ * identity claim; the A7R3's treatment of this mixed native-class / legacy-ID
+ * tuple must be verified on the camera. */
 extern volatile uint8_t  em_shutdown_acked;  /* 0x16 answered, status loop off */
 extern volatile uint32_t em_t_shutdown;      /* ms when it was answered */
 extern volatile uint32_t em_t_revived;       /* ms a new session reopened us */
