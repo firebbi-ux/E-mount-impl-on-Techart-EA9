@@ -1673,7 +1673,7 @@ static void focus_report_cut(uint8_t running, uint8_t drive_param)
  * an arrival band of +-100 counts, and arrived once under 3 counts/ms --
  * below the reversal brake's 5, so the sweep turns round without a hold. */
 #define SCAN_APPROACH_STOP_MS   15
-#define SCAN_APPROACH_TOL       100
+#define SCAN_APPROACH_TOL       12
 #define SCAN_APPROACH_V_ARRIVE  3000
 
 static void focus_scan(const struct em_focus_cmd *c)
