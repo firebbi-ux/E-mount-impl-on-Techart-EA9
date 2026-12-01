@@ -460,6 +460,7 @@ static const struct servo_cfg STOCK = {
 
 	.tolerance     = 12,
 	.settle_counts = 40,
+	.stall_counts_as_arrival = 1,
 	.aim_ahead     = 0,       /* zero at this profile speed; see servo.h */
 	.noise     = 8,
 	.stall_ms  = 300,         /* must outlast the integral's climb */
@@ -1815,6 +1816,9 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
 	g_live_cfg.tolerance = 8;
 	g_live_cfg.settle_counts = 20;
+	/* AF-S experiment: do not convert a stationary residual error into
+	 * target completion; require the normal position/velocity arrival test. */
+	g_live_cfg.stall_counts_as_arrival = 0;
 	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg);
 	scan_progress_clear(&g_scan_progress);
 	if (g_last_op == EM_OP_DRIVE) {
