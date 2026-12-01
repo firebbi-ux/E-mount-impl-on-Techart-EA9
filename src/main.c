@@ -103,10 +103,6 @@
  * unexplained. */
 #define M08_PAGE        17u
 
-/* After the shutdown acknowledgement, keep the adapter powered and
- * responsive to the body's shutdown sequence for three seconds before
- * disabling the UART and entering the existing standby wait. */
-#define SHUTDOWN_WAIT_MS 3000u
 
 /* The message 0x34 log, four records a page (m34_pages).  Taken from the
  * focus list's tail: the last moves of a session have their own page. */
@@ -880,11 +876,6 @@ static void powerdown_signal(void)
 {
 	diag_tally_mark(DIAG_MARK_SHUTREQ, em_m16_pl0);
 
-	/* The acknowledgement is already on the wire.  Give the body a full
-	 * three-second shutdown window before taking RXD low and entering the
-	 * existing EIC standby path.  This is shutdown-only; normal operation
-	 * and focus-frame timing are untouched. */
-	delay_ms(SHUTDOWN_WAIT_MS);
 
 	/* The body has acknowledged shutdown and is polling RXD for the low
 	 * transition below. The motor is already parked; persist TRACE here,
