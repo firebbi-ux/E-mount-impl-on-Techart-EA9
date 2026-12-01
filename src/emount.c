@@ -2607,11 +2607,40 @@ void em_sleep_until_wake(void)
 	 * is a short spin; the wait for the rise is real sleep -- an a9 II keeps
 	 * the lens powered through a camera power-off (dump_wakeup.bin), so this
 	 * wait can last as long as the camera stays off. */
-	do {
-		while (em_pin_level(EM_PIN_BODY_CS)) {
-		}
-		em_eic_sleep_until_cs_high();
-	} while (!em_wake_handshake());
+	{
+		uint32_t cs_busy_ms = 0;
+		uint16_t eic_sleep_count = 0;
+		uint8_t  wake_retries = 0;
+
+		do {
+			uint32_t cs_wait_start = millis();
+
+			while (em_pin_level(EM_PIN_BODY_CS)) {
+			}
+			cs_busy_ms += (uint32_t)(millis() - cs_wait_start);
+
+			if (eic_sleep_count != 0xFFFFu) {
+				eic_sleep_count++;
+			}
+			em_eic_sleep_until_cs_high();
+
+			if (!em_wake_handshake() && wake_retries != 0xFFu) {
+				wake_retries++;
+			}
+		} while (!em_pin_level(EM_PIN_BODY_CS));
+
+		/* millis() stops in EIC standby, so cs_busy_ms measures only time
+		 * spent spinning with BODY_CS high, not time asleep in WFI.
+		 * Persist after a genuine wake; never write flash in the shutdown
+		 * path or periodically while the camera is off. */
+		diag_tally_mark(DIAG_MARK_CS_BUSY,
+		                (uint8_t)((cs_busy_ms / 1000u) > 255u
+		                          ? 255u : (cs_busy_ms / 1000u)));
+		diag_tally_mark(DIAG_MARK_EIC_SLEEP,
+		                (uint8_t)(eic_sleep_count > 255u
+		                          ? 255u : eic_sleep_count));
+		diag_tally_mark(DIAG_MARK_WAKE_RETRY, wake_retries);
+	}
 
 	em_session_reset();
 	em_wake_first_id  = 0;
