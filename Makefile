@@ -84,7 +84,7 @@ OPT     := -O2
 CONFIG  := -DNDEBUG -DEA9_NO_LOG -DEA9_TRACE
 LOGSRCS := src/trace.c src/trace_store.c
 else
-$(error BUILD must be debug, release or trace, not "$(BUILD)")
+$(error BUILD must be debug, power, release or trace, not "$(BUILD)")
 endif
 
 # -MMD -MP: emit header dependencies.  Without them, editing a .h leaves every
