@@ -2611,6 +2611,7 @@ void em_sleep_until_wake(void)
 		uint32_t cs_busy_ms = 0;
 		uint16_t eic_sleep_count = 0;
 		uint8_t  wake_retries = 0;
+		uint8_t  wake_ok;
 
 		do {
 			uint32_t cs_wait_start = millis();
@@ -2624,10 +2625,11 @@ void em_sleep_until_wake(void)
 			}
 			em_eic_sleep_until_cs_high();
 
-			if (!em_wake_handshake() && wake_retries != 0xFFu) {
+			wake_ok = em_wake_handshake();
+			if (!wake_ok && wake_retries != 0xFFu) {
 				wake_retries++;
 			}
-		} while (!em_pin_level(EM_PIN_BODY_CS));
+		} while (!wake_ok);
 
 		/* millis() stops in EIC standby, so cs_busy_ms measures only time
 		 * spent spinning with BODY_CS high, not time asleep in WFI.
