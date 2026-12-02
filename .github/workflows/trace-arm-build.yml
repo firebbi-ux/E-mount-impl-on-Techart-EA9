@@ -1,4 +1,4 @@
-name: TRACE ARM target build
+name: TRACE / PA16 ARM target build
 
 on:
   push:
@@ -9,6 +9,7 @@ on:
       - af-s-scan-tolerance8-settle20
       - af-s-scan-approach160
       - af-s-stock-clone
+      - pa16-encoder-power-test
   pull_request:
     branches:
       - af-s-timing-trace
@@ -41,23 +42,30 @@ jobs:
       - name: Build TRACE ARM firmware
         run: |
           make clean
-          make BUILD=trace \
-            TOOLCHAIN=arm-none-eabi- \
-            ASF4="$PWD/.deps/asf4/samd21"
+          if [ "$GITHUB_REF_NAME" = "pa16-encoder-power-test" ]; then
+            make pa16test TOOLCHAIN=arm-none-eabi- ASF4="$PWD/.deps/asf4/samd21"
+          else
+            make BUILD=trace TOOLCHAIN=arm-none-eabi- ASF4="$PWD/.deps/asf4/samd21"
+          fi
 
       - name: Record image and memory sizes
         run: |
-          arm-none-eabi-size build/ea9-rebuild-trace.elf
-          stat -c '%n %s bytes' build/ea9-rebuild-trace.bin
-          awk '$1 == ".text" || $1 == ".rodata" || $1 == ".data" || $1 == ".bss" || $1 == "._user_heap_stack"' build/ea9-rebuild-trace.map
+          if [ "$GITHUB_REF_NAME" = "pa16-encoder-power-test" ]; then
+            arm-none-eabi-size build/ea9-rebuild-pa16test.elf
+            stat -c '%n %s bytes' build/ea9-rebuild-pa16test.bin
+          else
+            arm-none-eabi-size build/ea9-rebuild-trace.elf
+            stat -c '%n %s bytes' build/ea9-rebuild-trace.bin
+            awk '$1 == ".text" || $1 == ".rodata" || $1 == ".data" || $1 == ".bss" || $1 == "._user_heap_stack"' build/ea9-rebuild-trace.map
+          fi
 
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ea9-trace-arm-build
+          name: ea9-pa16-or-trace-arm-build
           path: |
-            build/ea9-rebuild-trace.elf
-            build/ea9-rebuild-trace.bin
-            build/ea9-rebuild-trace.map
+            build/ea9-rebuild-*.elf
+            build/ea9-rebuild-*.bin
+            build/ea9-rebuild-*.map
           if-no-files-found: warn
