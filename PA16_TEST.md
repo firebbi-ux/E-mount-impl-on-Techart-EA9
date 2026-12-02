@@ -13,7 +13,7 @@ The firmware starts the normal E-mount responder with PA16 HIGH, waits for the c
 
 Each phase waits 250 ms after setting the pin, then captures twelve raw 14-bit encoder readings at 20 ms intervals. The 250 ms settling interval is intentionally longer than the 150–190 ms encoder startup transient observed in earlier traces.
 
-The image does **not** initialise the motor driver, E-mount UART/protocol responder, autofocus state machine, homing, or focus movement. It cannot command the lens motor. At the end it leaves PA16 HIGH and idles.
+The motor driver is initialised and released, but the test-mode main loop never runs homing or focus execution. Incoming focus requests are not acted on, so the lens motor is never commanded. The normal E-mount UART/protocol responder remains active throughout the measurement. At the end it leaves PA16 HIGH and continues servicing the bus.
 
 ## Build
 
