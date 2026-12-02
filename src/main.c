@@ -416,7 +416,7 @@ enum { RST_END_TIMEOUT, RST_END_STILL, RST_END_STOP, RST_END_REVERSED };
 static const struct servo_cfg STOCK = {
 	/* Profile: v = remaining / 42 ms, the worst measured stopping distance
 	 * per count/ms, so friction alone can always stop it. */
-	.stop_ms   = 70,
+	.stop_ms   = 38,          /* AF-S tuning candidate: faster terminal deceleration */
 	/* 25 counts/ms.  The stock's staircase tops out at 22.7 and the
 	 * mechanism will do 61 at 65% duty, so this is deliberately near the
 	 * stock's own working speed rather than near the hardware's limit --
@@ -428,12 +428,12 @@ static const struct servo_cfg STOCK = {
 	.ff_div    = 40,
 	.ff_offset = 134,
 	.tau_ms    = 26,          /* the DRIVEN time constant, not the coast */
-	.kp_div    = 50,
+	.kp_div    = 65,          /* reduce terminal proportional correction */
 	/* Arrival also requires the mechanism to be slow enough that the
 	 * coast cannot carry it out of tolerance: 16 counts over a 33 ms
 	 * coast is 0.5 counts/ms. */
-	.v_arrive     = 500,
-	.arrive_steps = 2,
+	.v_arrive     = 350,
+	.arrive_steps = 3,
 
 	/* THE BREAKAWAY SEARCH: climb 2.5% of PER per 5 ms step while stuck,
 	 * and drop the whole lot the instant the mechanism goes.
@@ -452,7 +452,7 @@ static const struct servo_cfg STOCK = {
 	 *
 	 * boost_max has to let the total reach duty_max from a short move's
 	 * small feedforward, so it is no longer 800. */
-	.boost_up   = 12,
+	.boost_up   = 48,
 	.boost_down = 8,
 	.boost_max  = 800,
 
@@ -460,7 +460,7 @@ static const struct servo_cfg STOCK = {
 	.duty_max   = MOVE_DUTY,
 
 	.tolerance     = 12,
-	.settle_counts = 40,
+	.settle_counts = 24,
 	.stall_counts_as_arrival = 1,
 	.aim_ahead     = 0,       /* zero at this profile speed; see servo.h */
 	.noise     = 8,
@@ -474,7 +474,7 @@ static const struct servo_cfg STOCK = {
 	 * a redirection. */
 	.abort        = focus_abort,
 	.retarget     = focus_retarget,
-	.retarget_min = 12,
+	.retarget_min = 18,
 
 	/* A reversal faster than 5 counts/ms is braked down to 5 before the
 	 * drive turns round, to spare the gears -- including the first leg
@@ -882,6 +882,34 @@ static void powerdown_signal(void)
 	 * outside every focus/servo path and before TX is taken low. */
 	trace_save();
 
+	/* Release the motor bridge, then leave its PA19 input at a defined low
+	 * level before disabling the PWM peripheral. */
+	motor_drive(0);
+	motor_release();
+	PORT->Group[0].OUTCLR.reg = (1u << MOTOR_PIN_WO3);
+	PORT->Group[0].DIRSET.reg = (1u << MOTOR_PIN_WO3);
+
+	/* Quiesce the encoder SPI, ADC and PWM blocks for standby. */
+	TCC0->CTRLA.bit.ENABLE = 0;
+	while (TCC0->SYNCBUSY.bit.ENABLE) {
+	}
+	SERCOM0->SPI.CTRLA.bit.ENABLE = 0;
+	while (SERCOM0->SPI.SYNCBUSY.bit.ENABLE) {
+	}
+	ADC->CTRLA.bit.ENABLE = 0;
+	while (ADC->STATUS.bit.SYNCBUSY) {
+	}
+
+	PORT->Group[0].PINCFG[ENC_SPI_PIN_MOSI].reg &= ~(uint8_t)PORT_PINCFG_PMUXEN;
+	PORT->Group[0].PINCFG[ENC_SPI_PIN_SCK].reg  &= ~(uint8_t)PORT_PINCFG_PMUXEN;
+	/* Keep both active-low encoder chip selects deasserted during standby. */
+	PORT->Group[0].OUTSET.reg = (1u << ENC_CS1_PIN) | (1u << ENC_CS2_PIN);
+	PORT->Group[0].OUTCLR.reg = (1u << ENC_SPI_PIN_MOSI) | (1u << ENC_SPI_PIN_SCK);
+	PORT->Group[0].DIRSET.reg = (1u << ENC_SPI_PIN_MOSI) | (1u << ENC_SPI_PIN_SCK);
+
+	/* PA16 supplies the external magnetic encoder. */
+	PORT->Group[0].OUTCLR.reg = (1u << 16);
+
 	/* MEASURED, and load-bearing: switching the USART off is the only
 	 * difference between an image that boots normally and one that stalls
 	 * on the next power-on -- a clean single-variable A/B on the a9 II
@@ -913,6 +941,15 @@ static void powerdown_signal(void)
 
 	/* Returns only if the body wakes us from standby. */
 	em_sleep_until_wake();
+
+	/* Restore the encoder rail first, then reinitialize each peripheral
+	 * whose enable state and pin mux were removed above. */
+	PORT->Group[0].OUTSET.reg = (1u << 16);
+	delay_ms(2);
+	abs_encoder_init();
+	vdd_init();
+	motor_init();
+	motor_release();
 }
 
 /* The shutdown park, called from the message 0x16 handler before the
@@ -1012,7 +1049,7 @@ static void shutdown_park(void)
 /* Ignore a commanded move smaller than this.  The encoder jitters a few counts
  * at rest, and a servo that re-runs for every one of them would drive the coils
  * continuously while the body holds focus still. */
-#define FOCUS_DEADBAND_COUNTS 12
+#define FOCUS_DEADBAND_COUNTS 18
 
 static uint16_t g_focus_moves;
 static uint16_t g_focus_aborts;
@@ -1769,11 +1806,11 @@ static void focus_scan(const struct em_focus_cmd *c)
 	 * true first-target stage; 0x20 is not sent until that move settles. */
 	g_live_cfg           = STOCK;
 	g_live_cfg.v_cruise  = SCAN_V_MAX;
-	g_live_cfg.hold_ms    = 300;  /* stock-derived active post-arrival hold */
+	g_live_cfg.hold_ms    = 0;    /* no post-arrival hold */
 	g_live_cfg.boost_up  = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
 	g_live_cfg.stop_ms   = SCAN_APPROACH_STOP_MS;
-	g_live_cfg.tolerance = SCAN_APPROACH_TOL;
+	g_live_cfg.tolerance = 16;   /* coarse arrival is sufficient for Leg 1 */
 	g_live_cfg.v_arrive  = SCAN_APPROACH_V_ARRIVE;
 	outcome = focus_run(start, focus_counts_to_em06(start), &g_live_cfg, 0);
 	if (g_last_op == EM_OP_DRIVE) {
@@ -1795,17 +1832,15 @@ static void focus_scan(const struct em_focus_cmd *c)
 	                    window_end, sweep_dir);
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
-	g_live_cfg.hold_ms   = 300;  /* stock-derived active post-arrival hold */
+	g_live_cfg.hold_ms   = 0;    /* no post-arrival hold */
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
-	g_live_cfg.stop_ms  = 30;  /* retain the measured baseline; isolate target semantics */
+	g_live_cfg.stop_ms  = 35;
 	/* AF-S Scan parameter candidate: tighten sweep arrival and settled bands.
 	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
-	g_live_cfg.tolerance = 8;
-	g_live_cfg.settle_counts = 20;
-	/* AF-S experiment: do not convert a stationary residual error into
-	 * target completion; require the normal position/velocity arrival test. */
-	g_live_cfg.stall_counts_as_arrival = 0;
+	g_live_cfg.tolerance = 12;
+	g_live_cfg.settle_counts = 24;
+	g_live_cfg.stall_counts_as_arrival = 1; /* treat encoder-resolution stall as arrival */
 	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg, 1);
 	scan_progress_clear(&g_scan_progress);
 	if (g_last_op == EM_OP_DRIVE) {
