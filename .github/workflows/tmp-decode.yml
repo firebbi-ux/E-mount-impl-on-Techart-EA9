@@ -1,0 +1,45 @@
+name: Temporary EA9 diagnostic decode
+on:
+  push:
+    branches:
+      - decode-tmp-20261202
+    paths:
+      - tmp/ea9-af-s-test-2-1202.bin.b64
+      - logs/ea9-af-s-test-2-1202.sha256
+      - .github/workflows/tmp-decode.yml
+jobs:
+  decode:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore and verify original flash dump
+        run: |
+          base64 -d tmp/ea9-af-s-test-2-1202.bin.b64 > ea9-af-s-test-2-1202.bin
+          test "$(stat -c%s ea9-af-s-test-2-1202.bin)" -eq 131072
+          sha256sum -c logs/ea9-af-s-test-2-1202.sha256
+      - name: Decode protocol diagnostics
+        run: python3 tools/decode_proto_diag.py ea9-af-s-test-2-1202.bin > ea9-af-s-test-2-1202-protocol.txt
+      - name: Decode TRACE snapshots
+        run: python3 tools/mac_updater/ea9_trace_decode.py ea9-af-s-test-2-1202.bin --out ea9-af-s-test-2-1202-trace.csv 2> ea9-af-s-test-2-1202-trace-status.txt
+      - name: Assemble text report
+        run: |
+          {
+            echo "EA9 AF-S TEST 2 / 2026-12-02"
+            echo "Original BIN: ea9-af-s-test-2-1202.bin"
+            echo "Expected SHA-256:"
+            cat logs/ea9-af-s-test-2-1202.sha256
+            echo
+            echo "===== PROTOCOL DIAGNOSTICS (decode_proto_diag.py) ====="
+            cat ea9-af-s-test-2-1202-protocol.txt
+            echo
+            echo "===== TRACE DECODER STATUS ====="
+            cat ea9-af-s-test-2-1202-trace-status.txt
+            echo
+            echo "===== TRACE CSV ====="
+            cat ea9-af-s-test-2-1202-trace.csv
+          } > ea9-af-s-test-2-1202-decoded.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ea9-af-s-test-2-1202-decoded
+          path: ea9-af-s-test-2-1202-decoded.txt
+          retention-days: 14
