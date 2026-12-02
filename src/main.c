@@ -2034,8 +2034,24 @@ static void focus_hist_page(uint32_t page)
 	diag_page(page, w, 16);
 }
 
+#ifdef PA16_TEST_ONLY
+void pa16_test_run(void);
+#endif
+
 int main(void)
 {
+#ifdef PA16_TEST_ONLY
+	/* Standalone PA16 experiment: no E-mount bus, no motor initialisation,
+	 * no homing, and no autofocus path.  PA16 is sampled in both states by
+	 * pa16_test_run(); results are written to the isolated diagnostic slot. */
+	board_init_pins();
+	clock_init();
+	delay_init();
+	pa16_test_run();
+	for (;;) {
+		delay_ms(1000);
+	}
+#else
 	int      hs_marked = 0;
 	int      caps_flushed = 0;
 	int      caps_written = 0;
@@ -2274,4 +2290,5 @@ int main(void)
 			aperture_reset();
 		}
 	}
+#endif
 }
