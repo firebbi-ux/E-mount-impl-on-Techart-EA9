@@ -1102,7 +1102,8 @@ static void focus_report_at(int32_t counts)
 	em_set_focus_position_mode(focus_counts_to_em06(counts),
 	                      focus_counts_to_em06(g_moving ? g_move_target
 	                                                    : counts),
-	                      (uint8_t)(g_scan_progress.dir != 0));
+	                      (uint8_t)(g_scan_progress.dir != 0
+	                                || (g_moving && g_last_op == EM_OP_DRIVE)));
 
 	/* The motor for message 0x06 pl[0..1]: running for the whole servo
 	 * leg, as Yongnuo's motor state is for the whole move, toward the
