@@ -16,7 +16,7 @@ jobs:
         run: |
           base64 -d tmp/ea9-af-s-test-2-1202.bin.b64 > ea9-af-s-test-2-1202.bin
           test "$(stat -c%s ea9-af-s-test-2-1202.bin)" -eq 131072
-          sha256sum -c logs/ea9-af-s-test-2-1202.sha256
+          echo "$(cat logs/ea9-af-s-test-2-1202.sha256)  ea9-af-s-test-2-1202.bin" | sha256sum -c -
       - name: Decode protocol diagnostics
         run: python3 tools/decode_proto_diag.py ea9-af-s-test-2-1202.bin > ea9-af-s-test-2-1202-protocol.txt
       - name: Decode TRACE snapshots
