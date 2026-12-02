@@ -1,0 +1,54 @@
+name: PA16 encoder experiment build
+
+on:
+  push:
+    branches: [pa16-encoder-power-test]
+  workflow_dispatch:
+
+jobs:
+  pa16-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out PA16 experiment
+        uses: actions/checkout@v4
+
+      - name: Install compilers and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential gcc-arm-none-eabi binutils-arm-none-eabi make
+
+      - name: Fetch pinned ASF4 SAMD21 source
+        env:
+          ASF4_COMMIT: d270f79aa16dd8fd4ae3b6c14544283dcb992e9c
+        run: |
+          git clone --no-checkout https://github.com/adafruit/asf4.git .deps/asf4
+          git -C .deps/asf4 checkout --detach "$ASF4_COMMIT"
+          test "$(git -C .deps/asf4 rev-parse HEAD)" = "$ASF4_COMMIT"
+          test -f .deps/asf4/samd21/include/samd21e17a.h
+          test -f .deps/asf4/samd21/CMSIS/Include/core_cm0plus.h
+          test -f .deps/asf4/samd21/hal/include/hal_gpio.h
+          test -f .deps/asf4/samd21/hri/hri_port_d21.h
+
+      - name: Run host regression tests
+        run: make hosttest
+
+      - name: Build standalone PA16 test firmware
+        run: |
+          make clean
+          make pa16test TOOLCHAIN=arm-none-eabi- ASF4="$PWD/.deps/asf4/samd21"
+
+      - name: Record image and memory sizes
+        run: |
+          arm-none-eabi-size build/ea9-rebuild-pa16test.elf
+          stat -c '%n %s bytes' build/ea9-rebuild-pa16test.bin
+
+      - name: Upload PA16 test image and build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ea9-pa16-test-build
+          path: |
+            build/ea9-rebuild-pa16test.elf
+            build/ea9-rebuild-pa16test.bin
+            build/ea9-rebuild-pa16test.map
+          if-no-files-found: warn
