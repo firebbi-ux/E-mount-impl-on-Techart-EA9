@@ -416,7 +416,7 @@ enum { RST_END_TIMEOUT, RST_END_STILL, RST_END_STOP, RST_END_REVERSED };
 static const struct servo_cfg STOCK = {
 	/* Profile: v = remaining / 42 ms, the worst measured stopping distance
 	 * per count/ms, so friction alone can always stop it. */
-	.stop_ms   = 38,          /* AF-S tuning candidate: faster terminal deceleration */
+	.stop_ms   = 42,
 	/* 25 counts/ms.  The stock's staircase tops out at 22.7 and the
 	 * mechanism will do 61 at 65% duty, so this is deliberately near the
 	 * stock's own working speed rather than near the hardware's limit --
@@ -428,12 +428,12 @@ static const struct servo_cfg STOCK = {
 	.ff_div    = 40,
 	.ff_offset = 134,
 	.tau_ms    = 26,          /* the DRIVEN time constant, not the coast */
-	.kp_div    = 65,          /* reduce terminal proportional correction */
+	.kp_div    = 60,
 	/* Arrival also requires the mechanism to be slow enough that the
 	 * coast cannot carry it out of tolerance: 16 counts over a 33 ms
 	 * coast is 0.5 counts/ms. */
-	.v_arrive     = 350,
-	.arrive_steps = 3,
+	.v_arrive     = 450,
+	.arrive_steps = 2,
 
 	/* THE BREAKAWAY SEARCH: climb 2.5% of PER per 5 ms step while stuck,
 	 * and drop the whole lot the instant the mechanism goes.
@@ -452,7 +452,7 @@ static const struct servo_cfg STOCK = {
 	 *
 	 * boost_max has to let the total reach duty_max from a short move's
 	 * small feedforward, so it is no longer 800. */
-	.boost_up   = 48,
+	.boost_up   = 12,
 	.boost_down = 8,
 	.boost_max  = 800,
 
@@ -460,7 +460,7 @@ static const struct servo_cfg STOCK = {
 	.duty_max   = MOVE_DUTY,
 
 	.tolerance     = 12,
-	.settle_counts = 24,
+	.settle_counts = 40,
 	.stall_counts_as_arrival = 1,
 	.aim_ahead     = 0,       /* zero at this profile speed; see servo.h */
 	.noise     = 8,
@@ -474,7 +474,7 @@ static const struct servo_cfg STOCK = {
 	 * a redirection. */
 	.abort        = focus_abort,
 	.retarget     = focus_retarget,
-	.retarget_min = 18,
+	.retarget_min = 12,
 
 	/* A reversal faster than 5 counts/ms is braked down to 5 before the
 	 * drive turns round, to spare the gears -- including the first leg
@@ -1049,7 +1049,7 @@ static void shutdown_park(void)
 /* Ignore a commanded move smaller than this.  The encoder jitters a few counts
  * at rest, and a servo that re-runs for every one of them would drive the coils
  * continuously while the body holds focus still. */
-#define FOCUS_DEADBAND_COUNTS 18
+#define FOCUS_DEADBAND_COUNTS 12
 
 static uint16_t g_focus_moves;
 static uint16_t g_focus_aborts;
@@ -1832,7 +1832,7 @@ static void focus_scan(const struct em_focus_cmd *c)
 	                    window_end, sweep_dir);
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
-	g_live_cfg.hold_ms   = 0;    /* no post-arrival hold */
+	g_live_cfg.hold_ms   = 150;  /* allow the body to sample the Scan endpoint */
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
 	g_live_cfg.stop_ms  = 35;
