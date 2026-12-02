@@ -1,0 +1,28 @@
+name: Build POWER Firmware
+
+on:
+  push:
+    branches:
+      - af-s-stock-clone
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build POWER firmware
+        uses: ./.github/actions/build-power-firmware
+
+      - name: Upload standalone POWER firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: ea9-power-firmware-${{ github.sha }}
+          path: build/ea9-rebuild-power.bin
+          if-no-files-found: error
+          retention-days: 14
