@@ -209,6 +209,97 @@ continuous-drive focus mode a body uses for video.
 
 ---
 
+## 3. AF-S findings and capability bitmap
+
+### 3.1 AF-S on the A7R3: the `0x07 pl[0] = 0x01` path
+
+The AF-S experiments on a Sony A7R3 have established the following result for
+the current adapter implementation:
+
+- With message `0x07 pl[0] = 0x01` (the native-lens device class), still-photo
+  AF-S operates through the body's **Scan** path rather than the expected
+  single-shot phase-detect path. No phase-detect focus indicator ("green
+  dots") appears.
+- Clearing the advertised Scan capability by changing
+  `em_msg_01[9]` from `0x5D` to `0x1D` did **not** make the body fall back
+  to the ordinary Move path. In that test, half-press produced no focus
+  command and the EA9 did not move. Restoring `0x5D` restored AF-S operation.
+- Two message `0x08` descriptor-byte tests were then performed separately
+  while keeping `pl[0] = 0x01` and `em_msg_01[9] = 0x5D`:
+  `pl[85]` / payload index 91 was changed from the Yongnuo value `0x80`
+  to the Techart stock value `0x04`; and payload index 23
+  (`pl[17]`) was changed from `0x00` to the Techart stock value `0x40`.
+  Neither test restored the green phase-detect indicators or materially
+  improved the observed AF-S behaviour.
+- With the two stock descriptor values (`pl[85] = 0x04`,
+  payload index 23 = `0x40`), AF-S remained operational but was very slow
+  and inaccurate, with frequent motor twitching.
+
+**Engineering conclusion for the tested A7R3 configuration:** retaining
+`0x07 pl[0] = 0x01` does not provide a working route to single-shot PDAF
+through the tested `0x08` descriptor adjustments. The body continues to use
+Scan for still-photo AF-S. Therefore, cloning the stock Techart AF-S
+single-shot behaviour by further static tuning of these tested `0x08`
+bytes is not a viable direction for the current goal. The active direction
+is to improve the accuracy and stability of the AF-S Scan path while
+preserving the `0x01` device class needed for the video-AF-compatible
+configuration.
+
+This conclusion is deliberately scoped to the A7R3 and the tested firmware,
+message templates and byte changes. It does not claim that every Sony body
+or every possible `0x08` field has been exhaustively tested. The cause of
+the motor twitching (including possible mechanical backlash, command timing
+or encoder-feedback effects) has not yet been isolated.
+
+### 3.2 Message `0x01` capability bitmap: current interpretation
+
+The eight-byte capability bitmap is little-endian. As documented beside
+`em_body_offer` in `src/emount.h`, bitmap bit `n` means that the body
+supports message ID `n + 1`. The adapter's message `0x01` response currently
+carries the bitmap:
+
+```
+FF 9F 20 5D 82 60 18 5E
+```
+
+The following mappings are documented in the packet source comments and
+are the current working interpretation of the advertised capabilities:
+
+| Bitmap bit | Message ID | Meaning / role | Evidence and qualification |
+|---:|---:|---|---|
+| 30 | `0x1F` | Two-stage Scan | Source mapping; A7R3 AF-S behaviour is consistent with Scan being used. Clearing this bit (`0x5D → 0x1D` in `em_msg_01[9]`) caused AF-S to issue no focus command in the tested setup; it did not trigger Move fallback. |
+| 33 | `0x22` | Position-to-distance query | Source comment maps this query record; advertised based on Sony-native and Yongnuo implementations. |
+| 45 | `0x2E` | Distance-to-position query | Source comment maps this query record; advertised based on Sony-native and Yongnuo implementations. |
+| 46 | `0x2F` | Optical-data row-index record | Source comment reports Sony-native evidence: without the bit, the A7 IV sends the shorter `0x03` request and does not request a row. |
+| 52 | `0x35` | Message `0x35` | Source comment reports this capability in Yongnuo and TTArtisan implementations. |
+| 57 | `0x3A` | Paged optical-file access | Source comment maps the first record of the paged optical-file pair; based on Yongnuo's declaration. |
+| 58 | `0x3B` | Paged optical-file access | Source comment maps the second record of the pair; based on Yongnuo's declaration. |
+| 59 | `0x3C` | Continuous Drive | Source comment maps the Drive record; based on Yongnuo's declaration. |
+
+The bitmap also declares the common low message IDs `0x01`–`0x08`.
+The implementation deliberately does not advertise IDs for which it has no
+handler, including `0x17`, `0x1E`, `0x29`, `0x2A` and `0x2B`.
+Message `0x34` is separately declared and handled by the implementation;
+the packet-source comment describes its timed-move behaviour.
+
+These entries describe **message-ID capability declarations**, not a
+complete explanation of the camera's internal AF state machine. In
+particular, advertising or suppressing `0x1F` does not by itself establish
+which fallback the camera will choose.
+
+### 3.3 Message `0x08` descriptor bytes tested
+
+| Payload field | Yongnuo 50 DF template | Techart EA9 stock value | A7R3 AF-S result |
+|---|---:|---:|---|
+| `pl[85]` (payload index 91) | `0x80` | `0x04` | Restoring `0x04` did not restore phase-detect indicators or improve AF-S materially. The source comment notes that A7 IV firmware tests bit 7 in several AF functions; the precise meaning and cross-body effect remain unconfirmed. |
+| `pl[17]` (payload index 23) | `0x00` | `0x40` | Restoring `0x40` did not restore phase-detect indicators or improve AF-S materially. The byte's protocol meaning remains unknown; only the template difference and test result are established. |
+
+`EM_DEFOCUS_SCALE` is a movement-unit conversion parameter, not an
+established PDAF enable switch. None of the observations above proves that
+the motor twitching is caused by mechanical backlash alone.
+
+---
+
 ## 3. Status
 
 What is implemented, and what is not. Everything marked done has been tested
