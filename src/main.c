@@ -2035,6 +2035,7 @@ static void focus_hist_page(uint32_t page)
 }
 
 #ifdef PA16_TEST_ONLY
+void pa16_test_prepare(void);
 void pa16_test_init(void);
 void pa16_test_service(void);
 #endif
@@ -2069,6 +2070,11 @@ int main(void)
 
 	clock_init();
 	delay_init();
+
+#ifdef PA16_TEST_ONLY
+	/* Erase the experiment's dedicated flash slot before the camera bus is up. */
+	pa16_test_prepare();
+#endif
 
 #ifndef PA16_TEST_ONLY
 	{
