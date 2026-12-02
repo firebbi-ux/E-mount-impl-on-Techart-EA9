@@ -77,6 +77,13 @@ OPT     := -O2
 # callers' page-building code is dead and goes with it.
 CONFIG  := -DNDEBUG -DEA9_NO_LOG
 LOGSRCS :=
+else ifeq ($(BUILD),pa16test)
+OBJDIR  := $(OUT)/obj-pa16test
+TARGET  := $(OUT)/ea9-rebuild-pa16test
+OPT     := -O1
+CONFIG  := -DDEBUG -DPA16_TEST_ONLY
+LOGSRCS := src/diag.c
+PA16SRCS := src/pa16_test.c
 else ifeq ($(BUILD),trace)
 OBJDIR  := $(OUT)/obj-trace
 TARGET  := $(OUT)/ea9-rebuild-trace
@@ -120,7 +127,7 @@ SRCS := src/startup_samd21.c src/system_samd21.c src/board.c \
         src/nvm.c src/cfg.c src/lens_cfg.c $(LOGSRCS) \
         src/motor.c src/abs_encoder.c src/servo.c src/focus_map.c \
         src/focus_dist.c \
-        src/vdd.c \
+        src/vdd.c $(PA16SRCS) \
         src/main.c
 
 OBJS := $(patsubst src/%.c,$(OBJDIR)/%.o,$(SRCS))
@@ -128,7 +135,11 @@ DEPS := $(OBJS:.o=.d)
 HOSTTEST := $(OUT)/hosttest
 
 all: $(TARGET).bin
-ifneq ($(filter debug power,$(BUILD)),)
+ifeq ($(BUILD),pa16test)
+	@grep -q "P16T" $(TARGET).bin \
+	  && echo "  verified: standalone PA16 test image marker present" \
+	  || { echo "  FAIL: PA16 test marker missing"; exit 1; }
+else ifneq ($(filter debug power,$(BUILD)),)
 	@grep -q SLPW $(TARGET).bin \
 	  && echo "  verified: shutdown = bus off + TX low + standby wait (SLPW marker)" \
 	  || { echo "  FAIL: no SLPW marker in the image"; exit 1; }
@@ -191,6 +202,9 @@ release:
 
 trace:
 	@$(MAKE) --no-print-directory BUILD=trace all
+
+pa16test:
+	@$(MAKE) --no-print-directory BUILD=pa16test all
 
 debug:
 	@$(MAKE) --no-print-directory BUILD=debug all
