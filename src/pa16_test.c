@@ -22,7 +22,7 @@
 #include "diag.h"
 
 #define PA16_PIN       16u
-#define PA16_MAGIC     0x50313654u
+#define PA16_MAGIC     0x54363150u
 #define PA16_FORMAT    1u
 #define PA16_SETTLE_MS 250u
 #define PA16_SAMPLE_MS 20u
