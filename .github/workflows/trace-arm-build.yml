@@ -1,17 +1,6 @@
 name: TRACE ARM target build
 
 on:
-  push:
-    branches:
-      - af-s-timing-trace
-      - safety-candidate-worker-tests
-      - af-s-scan-coordinate-fix
-      - af-s-scan-tolerance8-settle20
-      - af-s-scan-approach160
-      - af-s-stock-clone
-  pull_request:
-    branches:
-      - af-s-timing-trace
   workflow_dispatch:
 
 jobs:
