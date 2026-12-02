@@ -1,23 +1,26 @@
-/* pa16_test.c -- isolated PA16 / encoder electrical-function experiment.
+/* pa16_test.c -- non-blocking PA16 / encoder SPI experiment.
  *
- * Four phases in one boot: LOW, HIGH, LOW, HIGH.  Each phase waits 250 ms
- * after changing PA16, then records twelve raw 14-bit SPI readings at 20 ms
- * intervals.  The alternating order checks reversibility and avoids
- * attributing a one-off startup transient to the pin state.
+ * The normal E-mount startup and camera handshake are retained.  Once the
+ * body has completed its initial handshake, this service cycles PA16 through
+ * LOW, HIGH, LOW, HIGH while the main loop continues calling em_poll().
  *
- * This test deliberately does NOT initialise the motor, E-mount responder,
- * UART, or autofocus state machine.  It cannot command lens movement.
+ * No homing or focus command is executed in PA16_TEST_ONLY mode.  The motor
+ * driver is initialised and released, but never commanded to move.
  *
- * Results occupy diagnostic slot 0, pages 0..3.  Each page is sixteen words:
- *   [0] "P16T" magic
- *   [1] format (1), phase (bits 8..15), PA16 level (bit 0)
+ * Each phase waits 250 ms after changing PA16, then records twelve raw 14-bit
+ * encoder readings at 20 ms intervals.  The settling interval exceeds the
+ * 150–190 ms startup transient seen in earlier encoder traces.
+ *
+ * Results occupy diagnostic slot 0, pages 0..3.  Each 64-byte page is sixteen
+ * little-endian words:
+ *   [0] ASCII marker "P16T"
+ *   [1] format (bits 24..31), phase (bits 8..15), PA16 level (bit 0)
  *   [2] run counter returned by diag_begin()
  *   [3] millis() at first sample
  *   [4..15] twelve raw encoder readings (0..16383)
  */
 #include "board.h"
 #include "abs_encoder.h"
-#include "clock.h"
 #include "delay.h"
 #include "diag.h"
 
@@ -27,6 +30,15 @@
 #define PA16_SETTLE_MS 250u
 #define PA16_SAMPLE_MS 20u
 #define PA16_SAMPLES   12u
+#define PA16_PHASES    4u
+
+static uint32_t g_run;
+static uint32_t g_phase_started;
+static uint32_t g_next_sample;
+static uint32_t g_samples[PA16_SAMPLES];
+static uint8_t  g_phase;
+static uint8_t  g_sample_n;
+static uint8_t  g_done;
 
 static void pa16_set(uint8_t high)
 {
@@ -39,43 +51,65 @@ static void pa16_set(uint8_t high)
 	}
 }
 
-static void pa16_capture(uint32_t page, uint32_t run,
-                         uint32_t phase, uint8_t level)
+static uint8_t pa16_phase_level(uint8_t phase)
 {
+	return (phase & 1u) ? 1u : 0u;
+}
+
+static void pa16_phase_begin(void)
+{
+	pa16_set(pa16_phase_level(g_phase));
+	g_phase_started = millis();
+	g_next_sample = g_phase_started + PA16_SETTLE_MS;
+	g_sample_n = 0;
+}
+
+void pa16_test_init(void)
+{
+	g_run = diag_begin(0);
+	g_phase = 0;
+	g_done = 0;
+	pa16_phase_begin();
+}
+
+void pa16_test_service(void)
+{
+	uint32_t now;
 	uint32_t w[16] = { 0 };
 	unsigned i;
 
-	w[0] = PA16_MAGIC;
-	w[1] = (PA16_FORMAT << 24) | ((phase & 0xFFu) << 8) | (level ? 1u : 0u);
-	w[2] = run;
-
-	delay_ms(PA16_SETTLE_MS);
-	w[3] = millis();
-	for (i = 0; i < PA16_SAMPLES; i++) {
-		w[4 + i] = abs_encoder_raw();
-		delay_ms(PA16_SAMPLE_MS);
+	if (g_done) {
+		return;
 	}
-	diag_page(page, w, 16);
-}
 
-void pa16_test_run(void)
-{
-	uint32_t run = diag_begin(0);
+	now = millis();
+	if (g_sample_n < PA16_SAMPLES) {
+		if ((int32_t)(now - g_next_sample) < 0) {
+			return;
+		}
+		g_samples[g_sample_n++] = abs_encoder_raw();
+		g_next_sample = now + PA16_SAMPLE_MS;
+		if (g_sample_n < PA16_SAMPLES) {
+			return;
+		}
+	}
 
-	/* board_init_pins() leaves PA16 LOW, matching the original reset state. */
-	pa16_set(0);
-	abs_encoder_init();
-	pa16_capture(0, run, 0, 0);
+	w[0] = PA16_MAGIC;
+	w[1] = (PA16_FORMAT << 24)
+	       | ((uint32_t)g_phase << 8)
+	       | pa16_phase_level(g_phase);
+	w[2] = g_run;
+	w[3] = now;
+	for (i = 0; i < PA16_SAMPLES; i++) {
+		w[4 + i] = g_samples[i];
+	}
+	diag_page(g_phase, w, 16);
 
-	pa16_set(1);
-	pa16_capture(1, run, 1, 1);
-
-	pa16_set(0);
-	pa16_capture(2, run, 2, 0);
-
-	pa16_set(1);
-	pa16_capture(3, run, 3, 1);
-
-	/* Leave the pin in the stock firmware's normal HIGH state. */
-	pa16_set(1);
+	g_phase++;
+	if (g_phase >= PA16_PHASES) {
+		pa16_set(1);           /* leave PA16 at the stock HIGH level */
+		g_done = 1;
+		return;
+	}
+	pa16_phase_begin();
 }
