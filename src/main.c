@@ -2048,6 +2048,7 @@ int main(void)
 	int      caps_written = 0;
 	unsigned step = 0;
 	int      quiet = 0;
+#endif
 
 	/* Pins FIRST, before the clocks.
 	 *
