@@ -1,10 +1,10 @@
 # PA16 encoder experiment
 
-This branch is an isolated diagnostic image. It is not a lens-responder firmware.
+This branch is an isolated diagnostic image. It retains the normal E-mount startup and camera handshake so the body-side power conditions remain representative.
 
 ## What it does
 
-At reset, `board_init_pins()` leaves PA16 LOW. The test then initialises the clock and the encoder SPI interface and records four phases:
+The firmware starts the normal E-mount responder with PA16 HIGH, waits for the camera's initial handshake, then records four phases while continuing to service the E-mount bus:
 
 1. PA16 LOW
 2. PA16 HIGH
