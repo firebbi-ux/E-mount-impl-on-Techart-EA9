@@ -2,10 +2,6 @@ name: Build EA9Updater EXE
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'tools/win_updater/**'
-
 jobs:
   build:
     runs-on: windows-latest
