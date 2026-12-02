@@ -35,6 +35,7 @@
 static uint32_t g_run;
 static uint32_t g_phase_started;
 static uint32_t g_next_sample;
+static uint32_t g_first_sample;
 static uint32_t g_samples[PA16_SAMPLES];
 static uint8_t  g_phase;
 static uint8_t  g_sample_n;
@@ -64,9 +65,13 @@ static void pa16_phase_begin(void)
 	g_sample_n = 0;
 }
 
-void pa16_test_init(void)
+void pa16_test_prepare(void)
 {
 	g_run = diag_begin(0);
+}
+
+void pa16_test_init(void)
+{
 	g_phase = 0;
 	g_done = 0;
 	pa16_phase_begin();
@@ -87,6 +92,9 @@ void pa16_test_service(void)
 		if ((int32_t)(now - g_next_sample) < 0) {
 			return;
 		}
+		if (g_sample_n == 0) {
+			g_first_sample = now;
+		}
 		g_samples[g_sample_n++] = abs_encoder_raw();
 		g_next_sample = now + PA16_SAMPLE_MS;
 		if (g_sample_n < PA16_SAMPLES) {
@@ -99,7 +107,7 @@ void pa16_test_service(void)
 	       | ((uint32_t)g_phase << 8)
 	       | pa16_phase_level(g_phase);
 	w[2] = g_run;
-	w[3] = now;
+	w[3] = g_first_sample;
 	for (i = 0; i < PA16_SAMPLES; i++) {
 		w[4 + i] = g_samples[i];
 	}
