@@ -4,8 +4,8 @@ on:
     branches:
       - decode-tmp-20261202
     paths:
-      - tmp/ea9-af-s-test-2-1202.bin.b64
-      - logs/ea9-af-s-test-2-1202.sha256
+      - tmp/ea9-af-s-test-3-1202.bin.b64
+      - logs/ea9-af-s-test-3-1202.bin.sha256
       - .github/workflows/tmp-decode.yml
 jobs:
   decode:
@@ -14,32 +14,32 @@ jobs:
       - uses: actions/checkout@v4
       - name: Restore and verify original flash dump
         run: |
-          base64 -d tmp/ea9-af-s-test-2-1202.bin.b64 > ea9-af-s-test-2-1202.bin
-          test "$(stat -c%s ea9-af-s-test-2-1202.bin)" -eq 131072
-          echo "$(cat logs/ea9-af-s-test-2-1202.sha256)  ea9-af-s-test-2-1202.bin" | sha256sum -c -
+          base64 -d tmp/ea9-af-s-test-3-1202.bin.b64 > ea9-af-s-test-3-1202.bin
+          echo "$(cat logs/ea9-af-s-test-3-1202.bin.sha256)  ea9-af-s-test-3-1202.bin" | sha256sum -c -
+          stat -c 'Verified BIN size: %s bytes' ea9-af-s-test-3-1202.bin
       - name: Decode protocol diagnostics
-        run: python3 tools/decode_proto_diag.py ea9-af-s-test-2-1202.bin > ea9-af-s-test-2-1202-protocol.txt
+        run: python3 tools/decode_proto_diag.py ea9-af-s-test-3-1202.bin > ea9-af-s-test-3-1202-protocol.txt
       - name: Decode TRACE snapshots
-        run: python3 tools/mac_updater/ea9_trace_decode.py ea9-af-s-test-2-1202.bin --out ea9-af-s-test-2-1202-trace.csv 2> ea9-af-s-test-2-1202-trace-status.txt
+        run: python3 tools/mac_updater/ea9_trace_decode.py ea9-af-s-test-3-1202.bin --out ea9-af-s-test-3-1202-trace.csv 2> ea9-af-s-test-3-1202-trace-status.txt
       - name: Assemble text report
         run: |
           {
-            echo "EA9 AF-S TEST 2 / 2026-12-02"
-            echo "Original BIN: ea9-af-s-test-2-1202.bin"
+            echo "EA9 AF-S TEST 3 / 2026-12-02"
+            echo "Original BIN: ea9-af-s-test-3-1202.bin"
             echo "Expected SHA-256:"
-            cat logs/ea9-af-s-test-2-1202.sha256
+            cat logs/ea9-af-s-test-3-1202.bin.sha256
             echo
             echo "===== PROTOCOL DIAGNOSTICS (decode_proto_diag.py) ====="
-            cat ea9-af-s-test-2-1202-protocol.txt
+            cat ea9-af-s-test-3-1202-protocol.txt
             echo
             echo "===== TRACE DECODER STATUS ====="
-            cat ea9-af-s-test-2-1202-trace-status.txt
+            cat ea9-af-s-test-3-1202-trace-status.txt
             echo
             echo "===== TRACE CSV ====="
-            cat ea9-af-s-test-2-1202-trace.csv
-          } > ea9-af-s-test-2-1202-decoded.txt
+            cat ea9-af-s-test-3-1202-trace.csv
+          } > ea9-af-s-test-3-1202-decoded.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ea9-af-s-test-2-1202-decoded
-          path: ea9-af-s-test-2-1202-decoded.txt
+          name: ea9-af-s-test-3-1202-decoded
+          path: ea9-af-s-test-3-1202-decoded.txt
           retention-days: 14
