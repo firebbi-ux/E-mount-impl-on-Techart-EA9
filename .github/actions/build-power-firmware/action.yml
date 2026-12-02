@@ -1,0 +1,31 @@
+name: Build EA9 POWER firmware
+description: Build and validate the POWER firmware using the pinned ASF4 source
+
+runs:
+  using: composite
+  steps:
+    - name: Install ARM GNU toolchain
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes gcc-arm-none-eabi binutils-arm-none-eabi make
+
+    - name: Fetch pinned ASF4 SAMD21 source
+      shell: bash
+      env:
+        ASF4_COMMIT: d270f79aa16dd8fd4ae3b6c14544283dcb992e9c
+      run: |
+        mkdir -p .deps
+        git clone --no-checkout https://github.com/adafruit/asf4.git .deps/asf4
+        git -C .deps/asf4 checkout --detach "$ASF4_COMMIT"
+        test "$(git -C .deps/asf4 rev-parse HEAD)" = "$ASF4_COMMIT"
+
+    - name: Build and validate project POWER firmware
+      shell: bash
+      run: |
+        make clean
+        make BUILD=power TOOLCHAIN=arm-none-eabi- ASF4="$GITHUB_WORKSPACE/.deps/asf4/samd21"
+        test -s build/ea9-rebuild-power.bin
+        firmware_size="$(stat -c%s build/ea9-rebuild-power.bin)"
+        echo "POWER firmware size: ${firmware_size} bytes"
+        test "$firmware_size" -le 65536
