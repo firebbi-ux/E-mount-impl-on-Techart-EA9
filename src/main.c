@@ -2035,23 +2035,13 @@ static void focus_hist_page(uint32_t page)
 }
 
 #ifdef PA16_TEST_ONLY
-void pa16_test_run(void);
+void pa16_test_init(void);
+void pa16_test_service(void);
 #endif
 
 int main(void)
 {
-#ifdef PA16_TEST_ONLY
-	/* Standalone PA16 experiment: no E-mount bus, no motor initialisation,
-	 * no homing, and no autofocus path.  PA16 is sampled in both states by
-	 * pa16_test_run(); results are written to the isolated diagnostic slot. */
-	board_init_pins();
-	clock_init();
-	delay_init();
-	pa16_test_run();
-	for (;;) {
-		delay_ms(1000);
-	}
-#else
+#ifndef PA16_TEST_ONLY
 	int      hs_marked = 0;
 	int      caps_flushed = 0;
 	int      caps_written = 0;
@@ -2080,6 +2070,7 @@ int main(void)
 	clock_init();
 	delay_init();
 
+#ifndef PA16_TEST_ONLY
 	{
 		uint32_t rcause = PM->RCAUSE.reg;
 
@@ -2088,6 +2079,7 @@ int main(void)
 		g_boot = diag_begin(g_flash_boots);
 		trail_set_boot(g_boot, g_flash_boots);
 	}
+#endif
 
 	/* main's one addition on top of atmel_start_init's pin state: PA16
 	 * high.  Deliberately NOT moved up with board_init_pins() -- it stays
@@ -2101,8 +2093,10 @@ int main(void)
 	motor_init();
 	motor_release();              /* coils stay idle until the test */
 
+#ifndef PA16_TEST_ONLY
 	trail_chk(18);
 	build_marker_page(19);
+#endif
 
 	em_set_park_handler(shutdown_park);
 	em_set_powerdown_handler(powerdown_signal);
@@ -2113,7 +2107,9 @@ int main(void)
 	/* The nearest distance the full extension reaches, at the declared
 	 * focal length -- the same model as the subject distance. */
 	em_set_min_focus(focus_distance_code(FOCUS_TRAVEL_COUNTS, em_focal_mm10));
+#ifndef PA16_TEST_ONLY
 	diag_tally_mark(DIAG_MARK_BUSUP, 0);
+#endif
 
 	abs_encoder_set_reference();
 	abs_encoder_track_reset();
@@ -2122,6 +2118,16 @@ int main(void)
 	 * it (em_hold_ready). */
 	em_hold_ready();
 
+#ifdef PA16_TEST_ONLY
+	/* Keep the camera-side handshake alive, but never enter homing or focus
+	 * execution.  The motor remains initialised and released, not driven. */
+	em_set_ready();
+	pa16_test_init();
+	for (;;) {
+		em_poll();
+		pa16_test_service();
+	}
+#else
 	for (;;) {
 		em_poll();
 		m34_deadline();
