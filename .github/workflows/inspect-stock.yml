@@ -2,10 +2,6 @@ name: Inspect Stock 1.8.0 Firmware (Full)
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/inspect-stock.yml'
-
 jobs:
   inspect:
     runs-on: ubuntu-latest
