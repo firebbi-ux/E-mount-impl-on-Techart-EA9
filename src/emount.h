@@ -546,7 +546,7 @@ extern volatile uint16_t em_mf_edges;
  * (emount_packets.c) where the row goes. */
 
 /* Vignetting compensation param */
-#define EM_SLOT_A        0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+#define EM_SLOT_A        0xb0, 0xf5, 0x48, 0x3f, 0x3c, 0x25
 
 /* Pupil magnification p = exit-pupil distance / focal length (PROBABLE,
  * optical_data.md 5.1): flat, type 0, exponent 2, p = 0x400 / 1024 = 1.0 --
