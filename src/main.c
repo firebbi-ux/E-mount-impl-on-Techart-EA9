@@ -428,7 +428,7 @@ static const struct servo_cfg STOCK = {
 	.ff_div    = 40,
 	.ff_offset = 134,
 	.tau_ms    = 26,          /* the DRIVEN time constant, not the coast */
-	.kp_div    = 60,
+	.kp_div    = 85,
 	/* Arrival also requires the mechanism to be slow enough that the
 	 * coast cannot carry it out of tolerance: 16 counts over a 33 ms
 	 * coast is 0.5 counts/ms. */
@@ -1703,7 +1703,7 @@ static void focus_report_cut(uint8_t running, uint8_t drive_param)
 #define SCAN_RUNOUT_COUNTS  240
 /* The measured 64/cycle breakaway rate is confined to Scan legs.  Ordinary
  * Move, MF return and Drive retain STOCK's existing 12/800 settings. */
-#define SCAN_BOOST_UP       64
+#define SCAN_BOOST_UP       24
 #define SCAN_BOOST_MAX      1080
 
 /* Leg 1, the approach (focus_scan): braking over the last ~15 ms of travel,
@@ -1832,15 +1832,14 @@ static void focus_scan(const struct em_focus_cmd *c)
 	                    window_end, sweep_dir);
 	g_live_cfg          = STOCK;
 	g_live_cfg.v_cruise = v;
-	g_live_cfg.hold_ms   = 150;  /* allow the body to sample the Scan endpoint */
+	g_live_cfg.hold_ms   = 0;    /* brake at the Scan endpoint without a hold */
 	g_live_cfg.boost_up = SCAN_BOOST_UP;
 	g_live_cfg.boost_max = SCAN_BOOST_MAX;
 	g_live_cfg.stop_ms  = 35;
-	/* AF-S Scan parameter candidate: tighten sweep arrival and settled bands.
-	 * Keep STOCK and the approach leg unchanged for an isolated comparison. */
-	g_live_cfg.tolerance = 12;
-	g_live_cfg.settle_counts = 24;
-	g_live_cfg.stall_counts_as_arrival = 1; /* treat encoder-resolution stall as arrival */
+	/* Complete the full Scan endpoint travel; do not accept an early stall. */
+	g_live_cfg.tolerance = 8;
+	g_live_cfg.settle_counts = 20;
+	g_live_cfg.stall_counts_as_arrival = 0;
 	outcome = focus_run(finish, focus_counts_to_em06(finish), &g_live_cfg, 1);
 	scan_progress_clear(&g_scan_progress);
 	if (g_last_op == EM_OP_DRIVE) {
