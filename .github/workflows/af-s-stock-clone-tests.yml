@@ -1,6 +1,12 @@
 name: AF-S stock clone targeted tests
 
 on:
+  push:
+    branches:
+      - af-s-stock-clone
+  pull_request:
+    branches:
+      - af-s-stock-clone
   workflow_dispatch:
 
 jobs:
