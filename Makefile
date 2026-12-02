@@ -82,7 +82,7 @@ OBJDIR  := $(OUT)/obj-pa16test
 TARGET  := $(OUT)/ea9-rebuild-pa16test
 OPT     := -O1
 CONFIG  := -DDEBUG -DPA16_TEST_ONLY
-LOGSRCS := src/diag.c
+LOGSRCS := src/diag.c src/trail.c
 PA16SRCS := src/pa16_test.c
 else ifeq ($(BUILD),trace)
 OBJDIR  := $(OUT)/obj-trace
