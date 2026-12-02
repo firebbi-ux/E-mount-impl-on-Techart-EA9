@@ -2012,7 +2012,12 @@ static void focus_exec(const struct em_focus_cmd *c)
 		return;
 	}
 	g_leg_silent = c->silent;
-	outcome = focus_run(want, c->target, &STOCK, 0);
+	{
+		struct servo_cfg move_cfg = STOCK;
+
+		move_cfg.tolerance = 6;
+		outcome = focus_run(want, c->target, &move_cfg, 0);
+	}
 
 	if (outcome == SERVO_ABORTED) {
 		/* Cut short.  The Move itself produces no event -- it did not
