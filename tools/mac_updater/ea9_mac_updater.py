@@ -924,6 +924,75 @@ class MainWindow(QMainWindow):
         )
         dlg.exec()
 
+    @staticmethod
+    def _style_write_button(button):
+        button.setStyleSheet(
+            "QPushButton { background-color: #245B9A; color: #FFFFFF; "
+            "border: 1px solid #3677B9; border-radius: 7px; padding: 6px 10px; "
+            "font-weight: 600; } "
+            "QPushButton:hover { background-color: #1D4F87; } "
+            "QPushButton:disabled { background-color: palette(button); "
+            "color: palette(mid); border: 1px solid palette(mid); }"
+        )
+
+    @staticmethod
+    def _style_primary_write_button(button):
+        button.setStyleSheet(
+            "QPushButton { background-color: #176B5B; color: #FFFFFF; "
+            "font-weight: 700; border: 1px solid #238875; border-radius: 7px; "
+            "padding: 7px 18px; } "
+            "QPushButton:hover { background-color: #125747; } "
+            "QPushButton:disabled { background-color: palette(button); "
+            "color: palette(mid); border: 1px solid palette(mid); }"
+        )
+
+    def _install_about_menu(self):
+        self.about_action = QAction(self)
+        self.about_action.triggered.connect(self.show_about)
+        self.about_menu = self.menuBar().addMenu("")
+        self.about_menu.addAction(self.about_action)
+        self.about_action.setMenuRole(QAction.MenuRole.AboutRole)
+        self._refresh_about_menu_text()
+
+    def _refresh_about_menu_text(self):
+        if hasattr(self, "about_menu"):
+            self.about_menu.setTitle(self._t("Help", "帮助"))
+            self.about_action.setText(self._t(
+                "About EA9 Reverse Engineering Laboratory…",
+                "关于 EA9 逆向工程实验室…"
+            ))
+
+    def show_about(self):
+        if self.zh:
+            text = (
+                f"{APP_NAME}\\n版本：v{APP_VERSION}\\n发布日期：{APP_RELEASE_DATE}\\n\\n"
+                "开源研究项目\\n\\n项目简介\\n"
+                "EA9 逆向工程实验室是一项围绕 Techart EA9 转接环开展的开源逆向工程研究项目。"
+                "项目致力于通过协议分析、固件研究、硬件测试与软件开发，持续探索 Sony E 卡口通信机制及 EA9 转接环的功能实现，"
+                "并为相关研究提供固件管理、镜头配置、数据备份与恢复等工具。\\n\\n"
+                f"作者\\n{APP_AUTHOR_ZH}\\n\\n特别致谢\\n"
+                "特别感谢魏子谦（Weiziqian）在 Sony E 卡口协议研究、Techart EA9 逆向工程及相关开源项目中作出的卓越贡献。"
+                "同时感谢 GitHub 提供的开源协作平台及其生态，为相关研究成果的交流、积累与持续发展提供重要支持。"
+            )
+        else:
+            text = (
+                f"{APP_NAME_EN}\\nVersion: v{APP_VERSION}\\nRelease date: {APP_RELEASE_DATE}\\n\\n"
+                "Open-source research project\\n\\nAbout the Project\\n"
+                "EA9 Reverse Engineering Laboratory is an open-source reverse engineering research project focused on the Techart EA9 adapter. "
+                "Through protocol analysis, firmware research, hardware testing, and software development, the project investigates Sony E-mount "
+                "communication mechanisms and the functional implementation of the EA9 adapter. It also provides tools for firmware management, "
+                "lens configuration, data backup, and recovery.\\n\\n"
+                f"Authors\\n{APP_AUTHOR_EN}\\n\\nSpecial Thanks\\n"
+                "Our special thanks go to Weiziqian (魏子谦) for his outstanding contributions to Sony E-mount protocol research, "
+                "Techart EA9 reverse engineering, and related open-source projects. We also sincerely thank GitHub for providing the "
+                "open-source collaboration platform and ecosystem that support the sharing, accumulation, and continued development of research findings."
+            )
+        QMessageBox.about(
+            self,
+            self._t("关于 EA9 逆向工程实验室", "About EA9 Reverse Engineering Laboratory"),
+            text
+        )
+
     def on_lang_changed(self, idx):
         self.zh = (idx == 0)
         self.apply_text()
@@ -937,6 +1006,7 @@ class MainWindow(QMainWindow):
         self.brand_name_lbl.setText(self._t(APP_NAME_EN, APP_NAME))
         self.notes_lbl.setText(self._t("Release notes", "更新说明"))
         self.notes_box.setPlainText(load_changelog(self.zh))
+        self._refresh_about_menu_text()
         self.hw_lbl.setText(self._t("POWER diagnostic firmware:", "POWER 诊断固件："))
         how = self._t("How to choose?", "如何选择？")
         self.hw_help.setText(f'<a href="#">{how}</a>')
@@ -1005,12 +1075,13 @@ class MainWindow(QMainWindow):
             ))
 
     @staticmethod
-    def _make_xpd_spin(default_val):
+    def _make_xpd_spin():
         s = QDoubleSpinBox()
         s.setRange(XPD_MIN, XPD_MAX)
         s.setSingleStep(0.5)
         s.setDecimals(1)
-        s.setValue(float(default_val))
+        s.setSpecialValueText(" ")
+        s.setValue(XPD_MIN)
         return s
 
     @staticmethod
@@ -1019,6 +1090,8 @@ class MainWindow(QMainWindow):
         if t.isdigit() and int(t) > 0:
             val = gen_optical.auto_xpd(int(t))
             spin.setValue(float(max(XPD_MIN, min(XPD_MAX, val))))
+        else:
+            spin.setValue(XPD_MIN)
 
     def _on_slot_focal(self, f_edit, n_edit, x_spin):
         t = f_edit.text().strip()
@@ -1029,6 +1102,8 @@ class MainWindow(QMainWindow):
         x_spin.setEnabled(True)
         if active:
             self._auto_xpd(t, x_spin)
+        else:
+            x_spin.setValue(XPD_MIN)
 
     def update_mode(self):
         single = self.single_radio.isChecked()
@@ -1582,6 +1657,7 @@ class MainWindow(QMainWindow):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME_EN)
+    app.setApplicationDisplayName(APP_NAME_EN)
     app.setApplicationVersion(APP_VERSION)
     w = MainWindow()
     w.show()
