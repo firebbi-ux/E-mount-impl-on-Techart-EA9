@@ -10,7 +10,7 @@ import logging
 import faulthandler
 import hid
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
@@ -74,6 +74,9 @@ APP_BASE = 0x00005000
 APP_SAFE_END = 0x00016000
 SLOT_APERTURES = ("f/2.5", "f/2.8", "f/3.2", "f/3.5", "f/4.0", "f/4.5", "f/5.0", "f/5.6")
 DEFAULT_NAME = "Community EA9 Adapter"
+APP_NAME = "E9 逆向工程实验室"
+APP_NAME_EN = "E9 Reverse Engineering Lab"
+APP_VERSION = "1.0.0"
 FOCAL_MIN, FOCAL_MAX = 8, 600
 XPD_MIN, XPD_MAX = 1.0, 1000.0
 
@@ -484,8 +487,12 @@ class MainWindow(QMainWindow):
         self.config_loaded_from_flash = False
         self.boot_ver = None
 
-        self.resize(1040, 760)
-        self.setMinimumSize(900, 660)
+        self.resize(1160, 900)
+        self.setMinimumSize(1040, 820)
+        self.setSizeGripEnabled(True)
+        logo_path = os.path.join(BASE_DIR if getattr(sys, 'frozen', False) else os.path.dirname(__file__), 'assets', 'e9-lab-logo.svg')
+        if os.path.isfile(logo_path):
+            self.setWindowIcon(QIcon(logo_path))
         root = QWidget()
         self.setCentralWidget(root)
         lay = QVBoxLayout(root)
@@ -505,8 +512,10 @@ class MainWindow(QMainWindow):
         # 更新说明文本框
         self.notes_box = QTextEdit()
         self.notes_box.setReadOnly(True)
-        self.notes_box.setMinimumHeight(72)
-        self.notes_box.setMaximumHeight(104)
+        self.notes_box.setFixedHeight(100)
+        self.notes_box.setReadOnly(True)
+        self.notes_box.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.notes_box.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lay.addWidget(self.notes_box, 0)
 
         # 硬件版本 + 帮助链接
@@ -586,12 +595,12 @@ class MainWindow(QMainWindow):
             f.setMaximumWidth(90)
             n = QLineEdit()
             n.setMaxLength(63)
-            n.setMinimumWidth(360)
+            n.setMinimumWidth(220)
             n.setToolTip(self._t("Lens name (up to 63 ASCII characters)", "镜头名称（最多 63 个 ASCII 字符）"))
-            n.setVisible(False)
+            n.setVisible(True)
             x = self._make_xpd_spin(45.0)
-            x.setMaximumWidth(120)
-            x.setVisible(False)
+            x.setMaximumWidth(105)
+            x.setVisible(True)
             f.textChanged.connect(lambda _t, fn=f, nm=n, xp=x: self._on_slot_focal(fn, nm, xp))
             self.slot_focal.append(f)
             self.slot_name.append(n)
@@ -600,7 +609,16 @@ class MainWindow(QMainWindow):
             mg.addWidget(f, i + 1, 1)
             mg.addWidget(n, i + 1, 2)
             mg.addWidget(x, i + 1, 3)
-        mg.setColumnStretch(2, 1)
+        mg.setColumnMinimumWidth(0, 54)
+        mg.setColumnMinimumWidth(1, 76)
+        mg.setColumnMinimumWidth(2, 220)
+        mg.setColumnMinimumWidth(3, 82)
+        mg.setColumnStretch(0, 1)
+        mg.setColumnStretch(1, 15)
+        mg.setColumnStretch(2, 38)
+        mg.setColumnStretch(3, 15)
+        mg.setHorizontalSpacing(10)
+        mg.setVerticalSpacing(6)
         lay.addWidget(self.multi_box)
 
         # 多镜头模式右下角：如何选择出瞳距离？
@@ -724,8 +742,8 @@ class MainWindow(QMainWindow):
         primary_row.addStretch()
         self.write_lens_btn = QPushButton()
         self.write_lens_btn.setEnabled(False)
-        self.write_lens_btn.setMinimumHeight(42)
-        self.write_lens_btn.setMaximumHeight(44)
+        self.write_lens_btn.setMinimumHeight(38)
+        self.write_lens_btn.setMaximumHeight(40)
         self.write_lens_btn.setStyleSheet(
             "QPushButton { background-color: #2878d0; color: white; "
             "font-weight: 600; border: 1px solid #3989e0; border-radius: 7px; "
@@ -740,11 +758,13 @@ class MainWindow(QMainWindow):
 
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
-        self.bar.setMinimumHeight(22)
+        self.bar.setFixedHeight(16)
         lay.addWidget(self.bar)
 
         self.status_lbl = QLabel()
         self.status_lbl.setWordWrap(True)
+        self.status_lbl.setFixedHeight(38)
+        self.status_lbl.setMinimumWidth(0)
         lay.addWidget(self.status_lbl)
 
         try:
@@ -874,8 +894,8 @@ class MainWindow(QMainWindow):
     def apply_text(self):
         v = self.declare_ver
         self.setWindowTitle(self._t(
-            "EA9 Project POWER Diagnostics — Firmware Flasher",
-            "EA9 Project POWER 诊断实验室 — 固件烧录"
+            f"{APP_NAME_EN} · v{APP_VERSION}",
+            f"{APP_NAME} · v{APP_VERSION}"
         ))
         self.notes_lbl.setText(self._t("Release notes", "更新说明"))
         self.notes_box.setPlainText(self._t(
@@ -978,8 +998,10 @@ class MainWindow(QMainWindow):
     def _on_slot_focal(self, f_edit, n_edit, x_spin):
         t = f_edit.text().strip()
         active = t.isdigit() and int(t) > 0
-        n_edit.setVisible(active)
-        x_spin.setVisible(active)
+        n_edit.setVisible(True)
+        x_spin.setVisible(True)
+        n_edit.setEnabled(True)
+        x_spin.setEnabled(True)
         if active:
             self._auto_xpd(t, x_spin)
 
@@ -1534,6 +1556,8 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME_EN)
+    app.setApplicationVersion(APP_VERSION)
     w = MainWindow()
     w.show()
     sys.exit(app.exec())
