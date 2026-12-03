@@ -70,7 +70,7 @@ jobs:
       - name: Build standalone Windows EXE
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name EA9ProjectPOWER-Windows `
+          pyinstaller --noconfirm --clean --onefile --windowed --name E9ReverseEngineeringLab-Windows `
             --hidden-import hid `
             --paths tools `
             --paths tools/win_updater `
@@ -80,12 +80,13 @@ jobs:
             --add-data "tools/win_updater/changelog.txt;win_docs" `
             --add-data "tools/win_updater/changelog.zh.txt;win_docs" `
             --add-data "tools/win_updater/assets/hw_version.jpg;win_assets" `
+            --add-data "tools/mac_updater/assets/e9-lab-logo.svg;assets" `
             tools/mac_updater/ea9_mac_updater.py
-          if (-not (Test-Path "dist/EA9ProjectPOWER-Windows.exe")) {
+          if (-not (Test-Path "dist/E9ReverseEngineeringLab-Windows.exe")) {
             throw "Windows updater EXE was not produced."
           }
           $hash = (Get-FileHash "dist/EA9ProjectPOWER-Windows.exe" -Algorithm SHA256).Hash.ToLower()
-          "$hash  EA9ProjectPOWER-Windows.exe" | Out-File -Encoding ascii "dist/EA9ProjectPOWER-Windows.exe.sha256"
+          "$hash  E9ReverseEngineeringLab-Windows.exe" | Out-File -Encoding ascii "dist/E9ReverseEngineeringLab-Windows.exe.sha256"
           Write-Host "Windows EXE SHA-256: $hash"
 
       - name: Smoke-test packaged GUI startup
@@ -107,7 +108,7 @@ jobs:
       - name: Upload Windows updater artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EA9-Project-POWER-Updater-Windows-x64
+          name: E9-Reverse-Engineering-Lab-Windows-x64
           path: |
             dist/EA9ProjectPOWER-Windows.exe
             dist/EA9ProjectPOWER-Windows.exe.sha256
