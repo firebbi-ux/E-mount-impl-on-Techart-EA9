@@ -567,20 +567,21 @@ class MainWindow(QMainWindow):
         self.brand_name_lbl = QLabel(self._t(APP_NAME_EN, APP_NAME))
         self.brand_name_lbl.setStyleSheet("font-weight: 700;")
         top_row.addWidget(self.brand_name_lbl)
-        top_row.addSpacing(16)
-        top_row.addWidget(self.notes_lbl)
         top_row.addStretch()
         top_row.addWidget(self.lang_combo)
         lay.addLayout(top_row)
 
-        # 更新说明文本框
+        # 更新说明标题位于品牌栏下方；只有正文允许垂直滚动。
+        self.notes_lbl.setStyleSheet("font-weight: 600;")
+        lay.addWidget(self.notes_lbl)
         self.notes_box = QTextEdit()
         self.notes_box.setReadOnly(True)
-        self.notes_box.setFixedHeight(100)
-        self.notes_box.setReadOnly(True)
+        self.notes_box.setFixedHeight(140)
         self.notes_box.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.notes_box.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lay.addWidget(self.notes_box, 0)
+
+        self._install_about_menu()
 
         # 硬件版本 + 帮助链接
         hw_row = QHBoxLayout()
@@ -622,11 +623,12 @@ class MainWindow(QMainWindow):
         self.s_name_lbl = QLabel()
         self.single_focal = QLineEdit("50")
         self.single_focal.setMaxLength(4)
-        self.single_xpd = self._make_xpd_spin(45.0)
+        self.single_xpd = self._make_xpd_spin()
         self.single_xpd_help = self._make_help_link(self.show_xpd_help)
         self.single_name = QLineEdit(DEFAULT_NAME)
         self.single_name.setMaxLength(63)
         self.single_focal.textChanged.connect(lambda txt: self._auto_xpd(txt, self.single_xpd))
+        self._auto_xpd(self.single_focal.text(), self.single_xpd)
 
         xpd_row = QHBoxLayout()
         xpd_row.setContentsMargins(0, 0, 0, 0)
@@ -662,7 +664,7 @@ class MainWindow(QMainWindow):
             n.setMinimumWidth(220)
             n.setToolTip(self._t("Lens name (up to 63 ASCII characters)", "镜头名称（最多 63 个 ASCII 字符）"))
             n.setVisible(True)
-            x = self._make_xpd_spin(45.0)
+            x = self._make_xpd_spin()
             x.setMaximumWidth(105)
             x.setVisible(True)
             f.textChanged.connect(lambda _t, fn=f, nm=n, xp=x: self._on_slot_focal(fn, nm, xp))
@@ -717,7 +719,7 @@ class MainWindow(QMainWindow):
         self.write_config_only_btn = QPushButton()
         self.write_config_only_btn.setEnabled(False)
         self.write_config_only_btn.setMinimumHeight(36)
-        self.write_config_only_btn.setStyleSheet("QPushButton { background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 7px; padding: 6px 10px; font-weight: 600; }")
+        self._style_write_button(self.write_config_only_btn)
         self.write_config_only_btn.clicked.connect(self.on_write_lens_config)
         for button in (self.load_lens_btn, self.save_lens_btn, self.write_config_only_btn):
             button.setMinimumWidth(0)
@@ -738,7 +740,7 @@ class MainWindow(QMainWindow):
         self.restore_btn = QPushButton()
         self.restore_btn.setEnabled(False)
         self.restore_btn.setMinimumHeight(36)
-        self.restore_btn.setStyleSheet("QPushButton { background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 7px; padding: 6px 10px; font-weight: 600; }")
+        self._style_write_button(self.restore_btn)
         self.restore_btn.clicked.connect(self.on_restore)
         for button in (self.backup_btn, self.restore_btn):
             button.setMinimumWidth(0)
@@ -769,7 +771,7 @@ class MainWindow(QMainWindow):
         self.custom_write_btn = QPushButton()
         self.custom_write_btn.setMinimumHeight(36)
         self.custom_write_btn.setMinimumWidth(150)
-        self.custom_write_btn.setStyleSheet("QPushButton { background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 7px; padding: 6px 10px; font-weight: 600; }")
+        self._style_write_button(self.custom_write_btn)
         self.custom_write_btn.setEnabled(False)
         self.custom_write_btn.clicked.connect(self.on_write_custom_firmware)
         custom_layout.addWidget(self.custom_firmware_info, 1)
@@ -785,13 +787,7 @@ class MainWindow(QMainWindow):
         self.write_lens_btn.setEnabled(False)
         self.write_lens_btn.setMinimumHeight(38)
         self.write_lens_btn.setMaximumHeight(40)
-        self.write_lens_btn.setStyleSheet(
-            "QPushButton { background-color: #287D68; color: white; "
-            "font-weight: 600; border: 1px solid #36977E; border-radius: 7px; "
-            "padding: 6px 18px; } "
-            "QPushButton:hover { background-color: #32947A; } "
-            "QPushButton:disabled { background-color: palette(mid); color: palette(midlight); }"
-        )
+        self._style_primary_write_button(self.write_lens_btn)
         self.write_lens_btn.clicked.connect(self.on_write_builtin_firmware_and_lens_config)
         primary_row.addWidget(self.write_lens_btn, 0, Qt.AlignCenter)
         primary_row.addStretch()
