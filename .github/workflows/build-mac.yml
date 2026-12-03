@@ -70,8 +70,9 @@ jobs:
 
       - name: Build .app and package .dmg
         run: |
-          pyinstaller --noconfirm --windowed --name E9ReverseEngineeringLab \
+          pyinstaller --noconfirm --windowed --name EA9ReverseEngineeringLaboratory \
             --hidden-import hid \
+            --osx-bundle-identifier org.firebbi.ea9reverseengineeringlaboratory \
             --icon tools/mac_updater/assets/e9-lab-logo.icns \
             --paths tools --paths tools/win_updater \
             --add-data "build/ea9-rebuild-power.bin:firmware" \
@@ -82,14 +83,14 @@ jobs:
             --add-data "tools/mac_updater/assets/e9-lab-logo.svg:assets" \
             tools/mac_updater/ea9_mac_updater.py
           mkdir -p out_dmg
-          hdiutil create -volname "E9-Reverse-Engineering-Lab" \
-            -srcfolder dist/E9ReverseEngineeringLab.app \
+          hdiutil create -volname "EA9-Reverse-Engineering-Laboratory" \
+            -srcfolder dist/EA9ReverseEngineeringLaboratory.app \
             -ov -format UDZO \
-            "out_dmg/E9-Reverse-Engineering-Lab-macOS-${{ matrix.arch_name }}.dmg"
+            "out_dmg/EA9-Reverse-Engineering-Laboratory-macOS-${{ matrix.arch_name }}.dmg"
 
       - name: Smoke-test packaged macOS GUI startup
         run: |
-          APP_BIN="dist/E9ReverseEngineeringLab.app/Contents/MacOS/E9ReverseEngineeringLab"
+          APP_BIN="dist/EA9ReverseEngineeringLaboratory.app/Contents/MacOS/EA9ReverseEngineeringLaboratory"
           "$APP_BIN" > /tmp/e9-lab-smoke.log 2>&1 &
           APP_PID=$!
           sleep 8
@@ -105,5 +106,5 @@ jobs:
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: E9-Reverse-Engineering-Lab-macOS-${{ matrix.arch_name }}
+          name: EA9-Reverse-Engineering-Laboratory-macOS-${{ matrix.arch_name }}
           path: out_dmg/*.dmg
