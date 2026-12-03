@@ -72,14 +72,29 @@ jobs:
             --add-data "tools/win_updater/src/Firmware.cs:win_src" \
             --add-data "tools/win_updater/changelog.txt:win_docs" \
             --add-data "tools/win_updater/changelog.zh.txt:win_docs" \
-            --add-data "tools/win_updater/assets/hw_version.jpg:win_assets" \\
-            --add-data "tools/mac_updater/assets/e9-lab-logo.svg:assets" \\
+            --add-data "tools/win_updater/assets/hw_version.jpg:win_assets" \
+            --add-data "tools/mac_updater/assets/e9-lab-logo.svg:assets" \
             tools/mac_updater/ea9_mac_updater.py
           mkdir -p out_dmg
           hdiutil create -volname "E9-Reverse-Engineering-Lab" \
-            -srcfolder dist/EA9ProjectPOWER.app \
+            -srcfolder dist/E9ReverseEngineeringLab.app \
             -ov -format UDZO \
             "out_dmg/E9-Reverse-Engineering-Lab-macOS-${{ matrix.arch_name }}.dmg"
+
+      - name: Smoke-test packaged macOS GUI startup
+        run: |
+          APP_BIN="dist/E9ReverseEngineeringLab.app/Contents/MacOS/E9ReverseEngineeringLab"
+          "$APP_BIN" > /tmp/e9-lab-smoke.log 2>&1 &
+          APP_PID=$!
+          sleep 8
+          if kill -0 "$APP_PID" 2>/dev/null; then
+            kill "$APP_PID" || true
+            echo "Packaged macOS app stayed running during startup smoke test."
+          else
+            cat /tmp/e9-lab-smoke.log
+            echo "Packaged macOS app exited during startup smoke test."
+            exit 1
+          fi
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
