@@ -262,6 +262,20 @@ These are empirical findings from the tested body, lenses, apertures and
 scenes—not a claim that every Sony body or every AF-area implementation behaves
 the same way.
 
+**AF-S/AF-A point-AF classification on the A7R III.** The practical results
+strongly indicate that, during the initial communication and capability
+negotiation, the A7R III treats point-area AF with the current EA9 firmware in
+AF-S and AF-A modes as contrast-detection-only autofocus, without effective
+phase-detection assistance. This creates a fundamental difference from the
+Techart factory firmware, under which a native lens can use hybrid autofocus
+detection during AF-S point-area focusing. With contrast-detection-only
+focusing, the achievable focus accuracy is closely dependent on the strength
+and clarity of the contrast peak within the selected focus area and at the
+relevant focal plane. When the target and focal plane do not provide a
+sufficiently distinct contrast peak, a reduction in focusing accuracy is
+therefore difficult to avoid. The underlying reason why the current firmware
+is classified this way by the A7R III has not yet been identified.
+
 ### 3.2 Message `0x01` capability bitmap: current interpretation
 
 The eight-byte capability bitmap is little-endian. As documented beside
