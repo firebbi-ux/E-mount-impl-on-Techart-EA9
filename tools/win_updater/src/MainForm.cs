@@ -78,7 +78,7 @@ namespace EA9Updater
             t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));         // 0 notes label
-            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));     // 1 notes
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));   // 1 notes: fixed viewport; TextBox scrolls internally
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));         // 2 hardware version
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));         // 3 single / multiple
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));         // 4 single: focal
