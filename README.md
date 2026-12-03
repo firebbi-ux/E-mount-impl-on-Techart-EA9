@@ -700,6 +700,103 @@ http://www.techart-logic.com/product/firmware/LM-EA9/EA9-VER-1-8-0.bin
 
 ---
 
+
+## 5. Updater engineering: from the original Windows utility to a cross-platform toolchain
+
+The updater has become a substantial engineering result in its own right. The work is not simply a macOS port of the original utility: it consolidates firmware installation, lens-configuration management, full-flash acquisition, bounded application recovery, and integrity checks into a cross-platform graphical workflow.
+
+### 5.1 Original implementation and the scope of the upgrade
+
+The original project includes a Windows graphical updater implemented in C# with Windows Forms on .NET Framework 4.8. Its GUI embeds a firmware image, lets the user select adapter hardware version and single- or multi-lens configuration, accepts focal length, lens name and exit-pupil distance, encodes the lens data into the firmware's `CfgAnchor` block, and writes the resulting image.
+
+The original repository also contains command-line flashing and flash-reading functionality, including `tools/ea9flash.py`. Therefore, the distinction is not that the earlier project had no way to read or write flash. The significant change is that the current updater brings these operations into an integrated GUI, adds explicit firmware and configuration workflows, and provides a structured full-backup and bounded-restore path.
+
+The current updater is implemented in Python with PySide6 and is packaged for both macOS and Windows. It reuses the project's firmware/configuration logic and HID bootloader protocol rather than maintaining separate platform-specific implementations of the core workflow.
+
+### 5.2 Three distinct firmware and configuration write paths
+
+The GUI deliberately separates three operations so that a configuration-only action cannot silently replace the installed firmware.
+
+**1. Write the built-in firmware and lens configuration**
+
+The updater loads the bundled project POWER application image, patches the lens configuration into its `CfgAnchor` block in memory, and then writes the resulting application image. The firmware and the selected lens configuration are installed together as one operation.
+
+**2. Select and write a custom firmware image**
+
+The user can select a standalone application `.bin` file from the local computer. The updater validates its application vector table and permitted image/transfer boundary before enabling the write operation. This path writes the selected firmware image only: it does not merge the lens configuration currently displayed in the GUI.
+
+A custom application image is not the same thing as a 128 KiB full-flash backup file and must not be treated as one.
+
+**3. Write lens configuration only**
+
+The updater reads the currently installed application region from the adapter, locates the existing `CfgAnchor`, and patches only that configuration block in a copy of the application image. It checks that every application byte outside the configuration block remains unchanged before sending the updated application image.
+
+The bootloader's available write protocol streams application data rather than exposing a separate physical configuration-block write command. Consequently, this operation transmits the application region, but the intended data change is confined to the lens configuration block. It does not intentionally replace the firmware with the bundled POWER image.
+
+These three paths are kept distinct in the GUI and in their confirmation messages.
+
+### 5.3 Full-flash backup and bounded application restore
+
+The updater adds a graphical full-flash backup workflow:
+
+- Reads the complete address range `0x00000–0x1FFFF` — 131,072 bytes (128 KiB).
+- Uses the bootloader READ operation; backup does not issue START or DATA write commands.
+- Saves a SHA-256 sidecar manifest and checks the saved backup file.
+- Validates the expected backup length and the bootloader and application vector tables before accepting a backup for restoration.
+
+The restore path is intentionally narrower than the backup path. It writes only the application region:
+
+| Flash range | Region | Restore behaviour |
+|---|---|---|
+| `0x00000–0x04FFF` | USB bootloader | Preserved; not written |
+| `0x05000–0x15FFF` | Application (`0x11000` bytes) | Restored |
+| `0x16000–0x1FFFF` | TRACE/LOG reserved region | Preserved; not written |
+
+This is therefore **full-flash backup with application-only restore**, not a byte-for-byte full-flash restoration. The restore process also reads the connected bootloader region twice and requires the two reads to agree before proceeding. During the DATA stream, every packet must receive an ACK; a missing ACK stops the transfer.
+
+The SHA-256 manifest checks the integrity of the backup file. It does not establish that the backup originated from the currently connected adapter.
+
+### 5.4 Validation and safety boundaries
+
+The updater's safety layer checks, among other things:
+
+- the exact 128 KiB length of a full-flash backup;
+- plausible SAMD21 bootloader and application vector tables;
+- standalone application-image validity and the permitted application/transfer boundary;
+- the location and bounds of the `CfgAnchor` configuration block;
+- byte-for-byte preservation of application data outside the configuration block during a configuration-only patch;
+- SHA-256 consistency between a backup file and its sidecar manifest;
+- ACK receipt for each DATA packet during a write or restore stream.
+
+An ACK confirms that the bootloader acknowledged a packet; it is not, by itself, proof that the written bytes were subsequently read back and compared. The current GUI's application-write and backup-restore paths do not claim a post-write READ-back verification. This distinction is retained in the operation status messages and in the documented recovery boundary.
+
+### 5.5 Hardware-observed compatibility behaviour
+
+Two compatibility behaviours have been confirmed in hardware testing and are important operational limits:
+
+- **Writing stock Techart firmware:** the current updater can write a stock Techart firmware image. However, stock Techart firmware is architecturally incompatible with the project firmware and the earlier weiziqian-derived firmware. After stock firmware is installed, the lens-configuration data becomes ineffective on the EA9. The GUI's lens-data write operation may still complete, but that data does not become operational on the adapter under the stock firmware.
+- **Writing custom firmware:** after writing a custom firmware image, disconnect and reconnect the USB cable, then write the lens data again. Without this reconnect-and-rewrite sequence, the eight lens slots behave as the default 28 mm configuration.
+
+These are recorded as observed hardware behaviour and operating requirements; no claim is made here about the specific internal EA9 mechanism responsible.
+
+### 5.6 Cross-platform packaging and verification
+
+The same Python/PySide6 updater source is packaged for macOS and Windows:
+
+- macOS: a packaged application bundle and DMG.
+- Windows: a standalone PyInstaller EXE.
+- Both builds include the project POWER firmware and the resources required by the GUI.
+- Both workflows compile-check the Python updater sources and run the updater host-test suite before packaging.
+- Both workflows include a packaged-GUI startup smoke test.
+
+Updater packaging is manually triggered to conserve GitHub Actions capacity. Firmware builds retain their independent automation; ordinary updater UI or packaging changes do not need to trigger automatic Windows and macOS updater builds.
+
+Build success and a GUI startup smoke test do not replace testing with a physical EA9. USB enumeration, real-device communication, backup and restore behaviour, and firmware-write outcomes remain subject to hardware validation.
+
+### 5.7 Engineering significance
+
+The result is a cross-platform EA9 service and research utility with clearly separated firmware and lens-configuration operations, a full-flash acquisition path, a deliberately bounded application recovery path, and explicit integrity and transfer checks. Its most important architectural distinction is that the backup covers the entire flash while restoration is deliberately restricted to the application partition, preserving the USB bootloader and TRACE/LOG area.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
