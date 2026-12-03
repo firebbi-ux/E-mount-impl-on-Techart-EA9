@@ -838,6 +838,85 @@ Build success and a GUI startup smoke test do not replace testing with a physica
 
 The result is a cross-platform EA9 service and research utility with clearly separated firmware and lens-configuration operations, a full-flash acquisition path, a deliberately bounded application recovery path, and explicit integrity and transfer checks. Its most important architectural distinction is that the backup covers the entire flash while restoration is deliberately restricted to the application partition, preserving the USB bootloader and TRACE/LOG area.
 
+## 6. TRACE: motion and event timeline instrumentation
+
+TRACE is a research build for collecting a short timeline of the EA9 focus
+mechanism and the protocol events associated with a focus operation. It is not
+a complete autofocus recorder and it is not an optical focus measurement
+system.
+
+### 6.1 What a TRACE session records
+
+The firmware keeps a 256-record RAM ring buffer. A session begins with a
+`BEGIN` record containing the starting encoder position and a `TARGET`
+record containing the requested target; these two records share a timestamp.
+While the session is active, the firmware attempts to sample the absolute
+encoder position at a **5 ms target cadence**, for a maximum window of **one
+second**.
+
+The recorded event types are:
+
+| Record | What it marks |
+|---|---|
+| `BEGIN` | Focus operation start and starting position |
+| `TARGET` | Requested target position |
+| `SAMPLE` | An encoder-position sample |
+| `EVENT_QUEUED` | The focus-completion event entered the transmit queue |
+| `EVENT_SENT` | The matching move-completion event was transmitted |
+| `CANCELLED` | A new command cancelled the active trace session |
+| `FINISHED` | The one-second capture window ended |
+
+The 5 ms interval is a target, not a hard real-time guarantee. If the service
+routine runs late, it records one sample and schedules the next sample from
+the current time; it does not generate a burst of back-filled samples. The
+actual timestamps in the trace must therefore be used when analysing motion.
+
+### 6.2 Persistent snapshots and decoder
+
+At shutdown, the TRACE-only writer saves retained records into one of 24
+rotating 1 KiB slots in the LOG region (`0x16000–0x1BFFF`). Each slot has a
+64-byte header and can hold up to 80 records. Event markers are retained
+ahead of samples; samples use the remaining record budget. If more than 80
+event markers exist, the newest 80 markers are retained.
+
+The writer erases only the selected slot, writes the record data, reads it
+back and verifies its CRC, then writes the header last as the slot's commit
+marker. It subsequently reads the header back and validates it. This makes
+an interrupted save distinguishable from a committed snapshot. The TRACE
+writer is range-confined to the LOG region; the separate CFG region begins at
+`0x1C000`.
+
+Decode a full-flash backup or a 24 KiB LOG-region dump with:
+
+```bash
+python3 tools/mac_updater/ea9_trace_decode.py ea9-trace-region.bin -o ea9-trace.csv
+```
+
+The decoder validates the slot header and record CRCs and emits the retained
+timeline as CSV. It also accepts a complete 128 KiB flash dump or an individual
+1 KiB slot.
+
+### 6.3 What TRACE can and cannot establish
+
+TRACE can establish the recorded sequence and timing of encoder positions,
+targets, cancellations, and completion-event queue/transmit markers. It is
+useful for comparing the mechanism's motion timeline with a separately
+documented camera test.
+
+TRACE does **not** record the camera's AF mode, AF area, magnification level,
+scene contrast, phase-detection state, or the camera's internal focus decision.
+The encoder reports the adapter mechanism's position; it does not measure the
+lens's true optical focal plane or confirm that the photograph is in focus.
+Consequently, a TRACE trace can show whether and how the mechanism moved, but
+cannot by itself explain why a photograph is front-focused or back-focused,
+or prove that an AF result was optically correct.
+
+For that reason, TRACE records should be correlated with the test notes,
+camera settings, lens, aperture, target scene and the corresponding photograph.
+A missing event marker or an incomplete capture must also be distinguished
+from a mechanical stall: the trace format reports what the firmware observed
+and recorded, not every state inside the camera.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
