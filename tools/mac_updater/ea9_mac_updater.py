@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""macOS GUI flasher for the project-built EA9 POWER shutdown-diagnostic firmware and editable lens TXT files."""
+"""Cross-platform Qt GUI flasher for the project-built EA9 POWER shutdown-diagnostic firmware."""
 
 import os
 import re
@@ -40,7 +40,11 @@ import lens_config_txt  # noqa: E402
 
 def _configure_diagnostics():
     try:
-        log_dir = os.path.join(os.path.expanduser("~"), "Library", "Logs", "EA9ProjectPOWER")
+        if os.name == "nt":
+            log_root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+            log_dir = os.path.join(log_root, "EA9ProjectPOWER", "Logs")
+        else:
+            log_dir = os.path.join(os.path.expanduser("~"), "Library", "Logs", "EA9ProjectPOWER")
         os.makedirs(log_dir, exist_ok=True)
         log_path = os.path.join(log_dir, "ea9-trace-lab.log")
         logging.basicConfig(filename=log_path, level=logging.INFO,
