@@ -76,7 +76,7 @@ jobs:
       - name: Build standalone Windows EXE
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name E9ReverseEngineeringLab-Windows `
+          pyinstaller --noconfirm --clean --onefile --windowed --name EA9ReverseEngineeringLaboratory-Windows `
             --hidden-import hid `
             --icon tools/mac_updater/assets/e9-lab-logo.ico `
             --paths tools `
@@ -115,7 +115,7 @@ jobs:
       - name: Upload Windows updater artifact
         uses: actions/upload-artifact@v4
         with:
-          name: E9-Reverse-Engineering-Lab-Windows-x64
+          name: EA9-Reverse-Engineering-Laboratory-Windows-x64
           path: |
             dist/E9ReverseEngineeringLab-Windows.exe
             dist/E9ReverseEngineeringLab-Windows.exe.sha256
