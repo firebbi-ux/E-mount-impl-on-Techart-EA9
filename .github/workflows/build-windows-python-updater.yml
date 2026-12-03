@@ -85,14 +85,14 @@ jobs:
           if (-not (Test-Path "dist/E9ReverseEngineeringLab-Windows.exe")) {
             throw "Windows updater EXE was not produced."
           }
-          $hash = (Get-FileHash "dist/EA9ProjectPOWER-Windows.exe" -Algorithm SHA256).Hash.ToLower()
+          $hash = (Get-FileHash "dist/E9ReverseEngineeringLab-Windows.exe" -Algorithm SHA256).Hash.ToLower()
           "$hash  E9ReverseEngineeringLab-Windows.exe" | Out-File -Encoding ascii "dist/E9ReverseEngineeringLab-Windows.exe.sha256"
           Write-Host "Windows EXE SHA-256: $hash"
 
       - name: Smoke-test packaged GUI startup
         shell: pwsh
         run: |
-          $process = Start-Process -FilePath "dist/EA9ProjectPOWER-Windows.exe" -PassThru
+          $process = Start-Process -FilePath "dist/E9ReverseEngineeringLab-Windows.exe" -PassThru
           Start-Sleep -Seconds 8
           $process.Refresh()
           if ($process.HasExited) {
@@ -110,5 +110,5 @@ jobs:
         with:
           name: E9-Reverse-Engineering-Lab-Windows-x64
           path: |
-            dist/EA9ProjectPOWER-Windows.exe
-            dist/EA9ProjectPOWER-Windows.exe.sha256
+            dist/E9ReverseEngineeringLab-Windows.exe
+            dist/E9ReverseEngineeringLab-Windows.exe.sha256
