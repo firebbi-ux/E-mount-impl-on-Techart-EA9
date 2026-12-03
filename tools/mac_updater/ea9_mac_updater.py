@@ -710,10 +710,10 @@ class MainWindow(QMainWindow):
         backup_actions.setSpacing(12)
         backup_actions.addStretch(1)
         self.load_lens_btn = QPushButton()
-        self.load_lens_btn.setMinimumHeight(38)
+        self._style_write_button(self.load_lens_btn)
         self.load_lens_btn.clicked.connect(self.on_load_lens_config)
         self.save_lens_btn = QPushButton()
-        self.save_lens_btn.setMinimumHeight(38)
+        self._style_write_button(self.save_lens_btn)
         self.save_lens_btn.clicked.connect(self.on_save_lens_config)
         self.write_config_only_btn = QPushButton()
         self.write_config_only_btn.setEnabled(False)
@@ -722,7 +722,7 @@ class MainWindow(QMainWindow):
         self.write_config_only_btn.clicked.connect(self.on_write_lens_config)
         for button in (self.load_lens_btn, self.save_lens_btn, self.write_config_only_btn):
             button.setMinimumWidth(0)
-            button.setMinimumHeight(36)
+            button.setFixedHeight(36)
             backup_actions.addWidget(button, 1)
         backup_actions.addStretch(1)
 
@@ -734,7 +734,7 @@ class MainWindow(QMainWindow):
         device_actions.addStretch(1)
         self.backup_btn = QPushButton()
         self.backup_btn.setEnabled(False)
-        self.backup_btn.setMinimumHeight(38)
+        self._style_write_button(self.backup_btn)
         self.backup_btn.clicked.connect(self.on_backup)
         self.restore_btn = QPushButton()
         self.restore_btn.setEnabled(False)
@@ -743,7 +743,7 @@ class MainWindow(QMainWindow):
         self.restore_btn.clicked.connect(self.on_restore)
         for button in (self.backup_btn, self.restore_btn):
             button.setMinimumWidth(0)
-            button.setMinimumHeight(36)
+            button.setFixedHeight(36)
             device_actions.addWidget(button, 1)
         device_actions.addStretch(1)
 
@@ -764,11 +764,12 @@ class MainWindow(QMainWindow):
         self.custom_firmware_info = QLabel()
         self.custom_firmware_info.setWordWrap(True)
         self.custom_select_btn = QPushButton()
-        self.custom_select_btn.setMinimumHeight(36)
+        self._style_write_button(self.custom_select_btn)
+        self.custom_select_btn.setFixedHeight(36)
         self.custom_select_btn.setMinimumWidth(150)
         self.custom_select_btn.clicked.connect(self.on_choose_custom_firmware)
         self.custom_write_btn = QPushButton()
-        self.custom_write_btn.setMinimumHeight(36)
+        self.custom_write_btn.setFixedHeight(36)
         self.custom_write_btn.setMinimumWidth(150)
         self._style_write_button(self.custom_write_btn)
         self.custom_write_btn.setEnabled(False)
@@ -1331,7 +1332,9 @@ class MainWindow(QMainWindow):
                 f.blockSignals(False)
                 self._on_slot_focal(f, n, x)
                 n.setText(name if mm else "")
-                x.setValue(float(xpd) if mm else 45.0)
+                # Keep unused slots genuinely empty; do not seed an optical
+                # value that could be mistaken for a configured lens.
+                x.setValue(float(xpd) if mm else XPD_MIN)
         self.update_mode()
 
     def on_load_lens_config(self):
