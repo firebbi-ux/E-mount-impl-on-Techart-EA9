@@ -82,6 +82,8 @@ jobs:
             --add-data "tools/win_updater/assets/hw_version.jpg:win_assets" \
             --add-data "tools/mac_updater/assets/e9-lab-logo.svg:assets" \
             tools/mac_updater/ea9_mac_updater.py
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName EA9 逆向工程实验室" dist/EA9ReverseEngineeringLaboratory.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName EA9 逆向工程实验室" dist/EA9ReverseEngineeringLaboratory.app/Contents/Info.plist
           mkdir -p out_dmg
           hdiutil create -volname "EA9-Reverse-Engineering-Laboratory" \
             -srcfolder dist/EA9ReverseEngineeringLaboratory.app \
