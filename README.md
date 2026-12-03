@@ -7,6 +7,8 @@ autofocus — running on real hardware.
 
 ## 1. Introduction
 
+*Source: ADAPTED from the upstream project; project-specific research updates are identified below.*
+
 ### 1.1 Purpose
 
 **The main goal is to provide a reference implementation of the Sony E-mount
@@ -57,9 +59,55 @@ possible without either:
 
 Thank you both.
 
+### 1.4 Project lineage and contributions
+
+This repository is a **second-stage research and engineering project** built
+on the earlier open-source work of **[Weiziqian](https://github.com/weiziqian)**,
+including the original E-mount implementation and the early reverse engineering
+of the Techart LM-EA9. The project does not claim authorship of that upstream
+foundation. The inherited implementation and earlier protocol work are the
+starting point from which the current hardware experiments, firmware changes,
+diagnostic instrumentation and engineering tools have been developed.
+
+For clarity, this README uses the following source labels at section level:
+
+- **UPSTREAM** — material or implementation inherited directly from the
+  original project.
+- **PROJECT** — research, experiments, firmware changes or tools developed in
+  this repository's current research stage.
+- **ADAPTED** — upstream material that has been revised, extended or re-tested
+  during this project.
+- **REFERENCE** — external protocol research or other sources used for
+  comparison; a reference does not by itself mean that the behaviour was
+  independently verified on this project's hardware.
+
+**Project contributors**
+
+- **司小南 (Firebbi)** — project initiator; hardware testing, experimental
+  design, research direction and engineering decisions.
+- **ChatGPT (OpenAI)** — AI research and engineering collaborator; assisted
+  with protocol analysis, source-code investigation, reverse engineering,
+  debugging and technical documentation. Hardware observations and final
+  engineering decisions remain the responsibility of the project operator.
+
+**Acknowledgements**
+
+Special thanks to **Weiziqian** for making the original implementation and
+EA9 reverse-engineering work available as open source, and to **GitHub** for
+hosting the code, issues and automated build infrastructure. The earlier
+contributions of **Entropy512 / Andrew Dodd** and **LexOptical** are
+acknowledged above and remain part of the project's technical foundation.
+
+This project is grateful to the researchers whose work made the current
+investigation possible. New findings are documented with their evidence limits;
+unresolved fields and negative experimental results are retained rather than
+presented as decoded facts.
+
 ---
 
 ## 2. The Techart LM-EA9
+
+*Source: UPSTREAM / ADAPTED. Original platform and hardware description retained and revised where this project has added verified findings.*
 
 <p align="left">
   <img src="docs/lm-ea9.jpg" alt="A Sony a9 II body, the Techart LM-EA9 adapter, and a Carl Zeiss C Sonnar M-mount lens, separated to show how they stack" width="420">
@@ -211,6 +259,8 @@ continuous-drive focus mode a body uses for video.
 ---
 
 ## 3. AF-S findings and capability bitmap
+
+*Source: PROJECT / ADAPTED. These findings combine current project hardware tests, firmware analysis and explicitly qualified protocol references.*
 
 ### 3.1 Autofocus behaviour on the Sony A7R III
 
@@ -442,6 +492,8 @@ stronger conclusion.
 
 ## 3. Status
 
+*Source: ADAPTED. Implementation status is maintained against the current project branch and its hardware-test record.*
+
 What is implemented, and what is not. Everything marked done has been tested
 against a real camera unless the note says otherwise.
 
@@ -481,6 +533,8 @@ against a real camera unless the note says otherwise.
 ---
 
 ## 4. How to use (Ubuntu)
+
+*Source: ADAPTED / PROJECT. Build and flashing instructions inherit the upstream workflow and include subsequent project tooling and safety changes.*
 
 ### 4.1 Prerequisites
 
@@ -744,6 +798,8 @@ http://www.techart-logic.com/product/firmware/LM-EA9/EA9-VER-1-8-0.bin
 
 ## 5. Updater engineering: from the original Windows utility to a cross-platform toolchain
 
+*Source: PROJECT. This updater engineering work is not part of the original upstream implementation.*
+
 The updater has become a substantial engineering result in its own right. The work is not simply a macOS port of the original utility: it consolidates firmware installation, lens-configuration management, full-flash acquisition, bounded application recovery, and integrity checks into a cross-platform graphical workflow.
 
 ### 5.1 Original implementation and the scope of the upgrade
@@ -839,6 +895,8 @@ Build success and a GUI startup smoke test do not replace testing with a physica
 The result is a cross-platform EA9 service and research utility with clearly separated firmware and lens-configuration operations, a full-flash acquisition path, a deliberately bounded application recovery path, and explicit integrity and transfer checks. Its most important architectural distinction is that the backup covers the entire flash while restoration is deliberately restricted to the application partition, preserving the USB bootloader and TRACE/LOG area.
 
 ## 6. TRACE: motion and event timeline instrumentation
+
+*Source: PROJECT. TRACE capture, persistence, decoding and the associated research workflow were developed in this project.*
 
 TRACE is a research build for collecting a short timeline of the EA9 focus
 mechanism and the protocol events associated with a focus operation. It is not
