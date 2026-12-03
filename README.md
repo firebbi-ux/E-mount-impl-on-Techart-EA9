@@ -13,10 +13,7 @@ on two Weiziqian projects that form the upstream foundation of this work:
 - **[E-mount AF implementation on the Techart LM-EA9](https://github.com/weiziqian/E-mount-impl-on-Techart-EA9)** — the original EA9 firmware implementation and early adapter reverse engineering.
 - **[Sony E-mount protocol reverse-engineering](https://github.com/weiziqian/E-mount-protocol-RE)** — the companion protocol research repository, documenting the E-mount messages and payload fields.
 
-The current repository does not claim authorship of either upstream foundation. The inherited implementation and protocol research are the starting point from which the present hardware experiments, firmware changes, diagnostic instrumentation and engineering tools have been developed. The project does not claim authorship of that upstream
-foundation. The inherited implementation and earlier protocol work are the
-starting point from which the current hardware experiments, firmware changes,
-diagnostic instrumentation and engineering tools have been developed.
+The current repository does not claim authorship of either upstream foundation. The inherited implementation and protocol research are the starting point from which the present hardware experiments, firmware changes, diagnostic instrumentation and engineering tools have been developed.
 
 For clarity, this README uses the following source labels at section level:
 
