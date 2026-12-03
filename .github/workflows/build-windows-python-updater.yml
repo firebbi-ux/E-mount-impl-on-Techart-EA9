@@ -2,6 +2,20 @@ name: Build Windows Python Updater
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - af-s-stock-clone
+    paths:
+      - '.github/workflows/build-windows-python-updater.yml'
+      - '.github/actions/build-power-firmware/**'
+      - 'Makefile'
+      - 'src/**'
+      - 'tools/mac_updater/**'
+      - 'tools/cfgblock.py'
+      - 'tools/gen_optical.py'
+      - 'tools/win_updater/src/Firmware.cs'
+      - 'tools/win_updater/changelog*.txt'
+      - 'tools/win_updater/assets/hw_version.jpg'
 
 jobs:
   build-power:
