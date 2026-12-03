@@ -343,15 +343,56 @@ Yongnuo 50 mm F1.8 DF wide-open row:
 B0 F5 48 3F 3C 25
 ```
 
-In the tested Flexible Spot AF-S and AF-A cases, this did not activate phase
-detection and produced no clear positive or negative change in focus behaviour.
+**Result: this did not grant phase-detection AF eligibility to Flexible Spot
+(point-area) AF-S or AF-A on the tested A7R III.** Supplying a populated
+Yongnuo optical row therefore did not change the camera's observed
+classification of this adapter/lens combination into a point-area PDAF-capable
+configuration. This is the important negative result: Slot A is not a
+point-area PDAF eligibility switch in the tested configuration, and changing
+it is not a supported route for fixing the point-area AF-S focus-stability
+problem.
+
+The all-zero baseline also completed the tested EA9 startup/handshake and
+normal operation. Taken together, these tests show that non-zero Slot A data
+was not required for basic operation, while substituting the Yongnuo row did
+not enable point-area PDAF. They do **not** establish that Slot A is ignored
+for every camera-side function.
+
 The experiment was then cleaned up: **Slot A has been restored to six zero
 bytes** in commit
 [`31df9f2`](https://github.com/firebbi-ux/E-mount-impl-on-Techart-EA9/commit/31df9f20e2e85cad4c473fc8860730efac83f476).
 The experiment does not establish the physical meaning or units of Slot A.
 The earlier interpretation of Slot A as a spatial sampling grid has been
-withdrawn; the current working possibility is a shading-compensation curve,
-but its exact meaning remains unknown.
+withdrawn; a shading/vignetting-compensation curve remains a possibility,
+not a decoded definition.
+
+### Slot B: current baseline and unresolved physical meaning
+
+The current Slot B type 0 value is:
+
+```
+24 00 00 00 00 00
+```
+
+The source places this six-byte row in three message payloads:
+
+| Message | Payload bytes |
+|---|---|
+| `0x05` | `pl[38..43]` |
+| `0x28` | `pl[17..22]` |
+| `0x35` | `pl[20..25]` |
+
+The `0x35` position differs because that message has three additional bytes
+before the row. These are source-verified placement facts, not a decoding of
+the row's physical quantities.
+
+Earlier experiments and discussion considered possible relationships to
+exit-pupil geometry, pupil size or vignetting. Those interpretations have not
+been established by a controlled optical measurement or a camera-response
+experiment that isolates the individual bytes. The current evidence does not
+justify assigning units, a physical formula, or a confirmed PDAF effect to
+Slot B type 0. The value `24 00 00 00 00 00` is documented here as the current
+firmware baseline only; its physical meaning remains unresolved.
 
 ### 3.5 Motor control and fine-return accuracy
 
@@ -677,11 +718,11 @@ did not activate PDAF in Flexible Spot AF-S or AF-A, and the shipped baseline
 has been restored to six zero bytes. Do not infer that Slot A is a PDAF enable
 switch from this experiment.
 
-The currently defined Slot B type 0 baseline is
-`24 00 00 00 00 00`. The physical interpretation of optical-data fields
-should be treated according to the evidence in the protocol reverse-
-engineering repository; do not assume that a field name or an earlier
-description establishes its units or camera-side effect.
+Slot A and Slot B are documented with their current experimental
+conclusions in [§3.4](#34-native-lens-scan-behaviour-and-the-slot-a-experiment).
+In particular, Slot A must not be treated as a point-area PDAF enable switch,
+and Slot B's six-byte type 0 row must not be assigned physical units or a
+camera-side effect without further evidence.
 
 ### 4.5 If something goes wrong
 
