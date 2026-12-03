@@ -1,18 +1,9 @@
 name: Build macOS Updater
 
 on:
+  # Updater packaging is intentionally manual to conserve Actions capacity.
+  # Firmware has its own independent automatic build workflow.
   workflow_dispatch:
-  push:
-    branches:
-      - af-s-stock-clone
-    paths:
-      - '.github/workflows/build-mac.yml'
-      - 'tools/mac_updater/**'
-      - 'tools/win_updater/src/Firmware.cs'
-      - 'tools/win_updater/changelog*.txt'
-      - '.github/actions/build-power-firmware/**'
-      - 'src/**'
-      - 'Makefile'
 jobs:
   build-power:
     runs-on: ubuntu-24.04
