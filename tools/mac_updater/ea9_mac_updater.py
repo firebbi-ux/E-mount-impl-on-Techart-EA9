@@ -107,9 +107,12 @@ class HelpDialog(QDialog):
     def __init__(self, parent, title, ok_text, sections, image_path=None):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setMinimumWidth(460)
+        self.setSizeGripEnabled(True)
+        self.setMinimumSize(480, 260)
+        self.setMaximumSize(900, 820)
         v = QVBoxLayout(self)
-        v.setSpacing(10)
+        v.setContentsMargins(16, 14, 16, 14)
+        v.setSpacing(12)
 
         if image_path:
             pix = QPixmap(image_path)
@@ -123,19 +126,32 @@ class HelpDialog(QDialog):
             else:
                 v.addWidget(QLabel(f"(picture unavailable: {image_path})"))
 
+        from PySide6.QtWidgets import QScrollArea
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setSpacing(10)
         for heading, body in sections:
             if heading:
                 hl = QLabel(f"<b>{heading}</b>")
-                v.addWidget(hl)
+                hl.setWordWrap(True)
+                content_layout.addWidget(hl)
             bl = QLabel(body)
             bl.setWordWrap(True)
             bl.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            v.addWidget(bl)
+            content_layout.addWidget(bl)
+        content_layout.addStretch(1)
+        scroll.setWidget(content)
+        v.addWidget(scroll, 1)
 
         btns = QDialogButtonBox(QDialogButtonBox.Ok)
         btns.button(QDialogButtonBox.Ok).setText(ok_text)
         btns.accepted.connect(self.accept)
         v.addWidget(btns)
+        self.resize(620, min(720, max(320, self.sizeHint().height())))
+        self.adjustSize()
 
 
 class HidBootloader:
@@ -650,20 +666,13 @@ class MainWindow(QMainWindow):
         self.save_lens_btn.clicked.connect(self.on_save_lens_config)
         self.write_config_only_btn = QPushButton()
         self.write_config_only_btn.setEnabled(False)
-        self.write_config_only_btn.setMinimumHeight(38)
+        self.write_config_only_btn.setMinimumHeight(36)
+        self.write_config_only_btn.setStyleSheet("QPushButton { background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 7px; padding: 6px 10px; font-weight: 600; }")
         self.write_config_only_btn.clicked.connect(self.on_write_lens_config)
         for button in (self.load_lens_btn, self.save_lens_btn, self.write_config_only_btn):
-            button.setStyleSheet(
-                "QPushButton { background-color: #285d59; color: #e5f5f1; "
-                "border: 1px solid #43877e; border-radius: 8px; "
-                "padding: 8px 14px; font-weight: 600; } "
-                "QPushButton:hover { background-color: #34766e; border-color: #62a99c; } "
-                "QPushButton:pressed { background-color: #204b47; } "
-                "QPushButton:disabled { background-color: #394b49; color: #9eaeaa; "
-                "border-color: #52625f; }"
-            )
-            backup_actions.addWidget(button)
-        backup_actions.addWidget(self.write_config_only_btn)
+            button.setMinimumWidth(0)
+            button.setMinimumHeight(36)
+            backup_actions.addWidget(button, 1)
         backup_actions.addStretch(1)
 
         self.firmware_group = QGroupBox()
@@ -678,35 +687,19 @@ class MainWindow(QMainWindow):
         self.backup_btn.clicked.connect(self.on_backup)
         self.restore_btn = QPushButton()
         self.restore_btn.setEnabled(False)
-        self.restore_btn.setMinimumHeight(38)
+        self.restore_btn.setMinimumHeight(36)
+        self.restore_btn.setStyleSheet("QPushButton { background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 7px; padding: 6px 10px; font-weight: 600; }")
         self.restore_btn.clicked.connect(self.on_restore)
         for button in (self.backup_btn, self.restore_btn):
-            button.setStyleSheet(
-                "QPushButton { background-color: #394f70; color: #e8f0ff; "
-                "border: 1px solid #5879a5; border-radius: 8px; "
-                "padding: 8px 14px; font-weight: 600; } "
-                "QPushButton:hover { background-color: #48658e; border-color: #7899c5; } "
-                "QPushButton:pressed { background-color: #2d405c; } "
-                "QPushButton:disabled { background-color: #414a58; color: #aab4c2; "
-                "border-color: #596372; }"
-            )
-            device_actions.addWidget(button)
+            button.setMinimumWidth(0)
+            button.setMinimumHeight(36)
+            device_actions.addWidget(button, 1)
         device_actions.addStretch(1)
 
-        self.lens_group.setStyleSheet(
-            "QGroupBox#lensActionGroup { border: 1px solid #3c6963; "
-            "border-radius: 9px; margin-top: 10px; padding-top: 5px; "
-            "background-color: #293b39; color: #bfe2da; font-weight: 600; } "
-            "QGroupBox#lensActionGroup::title { subcontrol-origin: margin; "
-            "left: 12px; padding: 0 5px; }"
-        )
-        self.firmware_group.setStyleSheet(
-            "QGroupBox#firmwareActionGroup { border: 1px solid #4d6282; "
-            "border-radius: 9px; margin-top: 10px; padding-top: 5px; "
-            "background-color: #2d3542; color: #c8d8f2; font-weight: 600; } "
-            "QGroupBox#firmwareActionGroup::title { subcontrol-origin: margin; "
-            "left: 12px; padding: 0 5px; }"
-        )
+        # Group boxes inherit the active operating-system palette.
+        for group in (self.lens_group, self.firmware_group):
+            group.setStyleSheet("QGroupBox { margin-top: 8px; padding-top: 8px; }")
+
 
         action_row.addWidget(self.lens_group, 3)
         action_row.addWidget(self.firmware_group, 2)
@@ -723,18 +716,14 @@ class MainWindow(QMainWindow):
         self.custom_select_btn.setMinimumHeight(38)
         self.custom_select_btn.clicked.connect(self.on_choose_custom_firmware)
         self.custom_write_btn = QPushButton()
-        self.custom_write_btn.setMinimumHeight(38)
+        self.custom_write_btn.setMinimumHeight(36)
+        self.custom_write_btn.setStyleSheet("QPushButton { background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 7px; padding: 6px 10px; font-weight: 600; }")
         self.custom_write_btn.setEnabled(False)
         self.custom_write_btn.clicked.connect(self.on_write_custom_firmware)
         custom_layout.addWidget(self.custom_firmware_info, 1)
         custom_layout.addWidget(self.custom_select_btn)
         custom_layout.addWidget(self.custom_write_btn)
-        self.custom_firmware_group.setStyleSheet(
-            "QGroupBox { border: 1px solid #806b42; border-radius: 9px; "
-            "margin-top: 10px; padding-top: 5px; background-color: #403929; "
-            "color: #f0dfb8; font-weight: 600; } "
-            "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; }"
-        )
+        self.custom_firmware_group.setStyleSheet("QGroupBox { margin-top: 8px; padding-top: 8px; }")
         lay.addWidget(self.custom_firmware_group)
 
         primary_row = QHBoxLayout()
@@ -945,17 +934,7 @@ class MainWindow(QMainWindow):
             "Write custom firmware", "写入自选固件"
         ))
         self._refresh_custom_firmware_label()
-        # 组内等宽：以本组最长标签为基准，左右两组独立计算。
-        lens_width = max(self.load_lens_btn.sizeHint().width(),
-                         self.save_lens_btn.sizeHint().width(),
-                         self.write_config_only_btn.sizeHint().width()) + 28
-        firmware_width = max(self.backup_btn.sizeHint().width(),
-                             self.restore_btn.sizeHint().width()) + 28
-        for button in (self.load_lens_btn, self.save_lens_btn, self.write_config_only_btn):
-            button.setFixedWidth(lens_width)
-        for button in (self.backup_btn, self.restore_btn):
-            button.setFixedWidth(firmware_width)
-        self.write_lens_btn.setFixedWidth(self.write_lens_btn.sizeHint().width() + 54)
+        self.write_lens_btn.setFixedWidth(min(420, self.write_lens_btn.sizeHint().width() + 28))
         self._refresh_status_text()
 
     def _refresh_status_text(self):
