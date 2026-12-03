@@ -74,9 +74,12 @@ APP_BASE = 0x00005000
 APP_SAFE_END = 0x00016000
 SLOT_APERTURES = ("f/2.5", "f/2.8", "f/3.2", "f/3.5", "f/4.0", "f/4.5", "f/5.0", "f/5.6")
 DEFAULT_NAME = "Community EA9 Adapter"
-APP_NAME = "E9 逆向工程实验室"
-APP_NAME_EN = "E9 Reverse Engineering Lab"
-APP_VERSION = "1.0.0"
+APP_NAME = "EA9 逆向工程实验室"
+APP_NAME_EN = "EA9 Reverse Engineering Laboratory"
+APP_VERSION = "1.0.1"
+APP_RELEASE_DATE = "2026-12-03"
+APP_AUTHOR_ZH = "司小南 & ChatGPT"
+APP_AUTHOR_EN = "Firebbi & ChatGPT"
 FOCAL_MIN, FOCAL_MAX = 8, 600
 XPD_MIN, XPD_MAX = 1.0, 1000.0
 
