@@ -520,6 +520,15 @@ class MainWindow(QMainWindow):
         self.lang_combo = QComboBox()
         self.lang_combo.addItems(["中文", "English"])
         self.lang_combo.currentIndexChanged.connect(self.on_lang_changed)
+        self.brand_icon_lbl = QLabel()
+        logo_pix = QPixmap(logo_path)
+        if not logo_pix.isNull():
+            self.brand_icon_lbl.setPixmap(logo_pix.scaled(30, 30, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            top_row.addWidget(self.brand_icon_lbl)
+        self.brand_name_lbl = QLabel(self._t(APP_NAME_EN, APP_NAME))
+        self.brand_name_lbl.setStyleSheet("font-weight: 700;")
+        top_row.addWidget(self.brand_name_lbl)
+        top_row.addSpacing(16)
         top_row.addWidget(self.notes_lbl)
         top_row.addStretch()
         top_row.addWidget(self.lang_combo)
@@ -646,6 +655,8 @@ class MainWindow(QMainWindow):
 
         # 设备与进度条
         self.device_lbl = QLabel()
+        self.device_lbl.setFixedHeight(42)
+        self.device_lbl.setMinimumWidth(0)
         lay.addWidget(self.device_lbl)
 
         # 两组管理操作采用不同的柔和色系；组内按钮横向、等宽并居中。
@@ -734,11 +745,11 @@ class MainWindow(QMainWindow):
         self.write_lens_btn.setMinimumHeight(38)
         self.write_lens_btn.setMaximumHeight(40)
         self.write_lens_btn.setStyleSheet(
-            "QPushButton { background-color: #2878d0; color: white; "
-            "font-weight: 600; border: 1px solid #3989e0; border-radius: 7px; "
-            "padding: 8px 24px; } "
-            "QPushButton:hover { background-color: #3489e4; } "
-            "QPushButton:disabled { background-color: #526477; color: #c0c8d0; }"
+            "QPushButton { background-color: #287D68; color: white; "
+            "font-weight: 600; border: 1px solid #36977E; border-radius: 7px; "
+            "padding: 6px 18px; } "
+            "QPushButton:hover { background-color: #32947A; } "
+            "QPushButton:disabled { background-color: palette(mid); color: palette(midlight); }"
         )
         self.write_lens_btn.clicked.connect(self.on_write_builtin_firmware_and_lens_config)
         primary_row.addWidget(self.write_lens_btn, 0, Qt.AlignCenter)
@@ -886,11 +897,9 @@ class MainWindow(QMainWindow):
             f"{APP_NAME_EN} · v{APP_VERSION}",
             f"{APP_NAME} · v{APP_VERSION}"
         ))
+        self.brand_name_lbl.setText(self._t(APP_NAME_EN, APP_NAME))
         self.notes_lbl.setText(self._t("Release notes", "更新说明"))
-        self.notes_box.setPlainText(self._t(
-            "PROJECT POWER SHUTDOWN DIAGNOSTIC BUILD\\nOriginal lens calibration UI restored: adapter version, single/multiple lens profiles, focal length, lens name and exit pupil.\\nLens calibration is encoded into the CfgAnchor block in the application image. The separate TRACE log region is preserved.\\nBase image SHA-256: " + str(self.trace_sha256),
-            "POWER 关机耗电诊断构建\\n已恢复原版镜头参数界面：转接环版本、单/多镜头配置、焦距、镜头名称和出瞳距离。\\n镜头参数会写入应用程序镜像内的 CfgAnchor 配置块；独立 TRACE 日志区保持不变。\\n基础固件 SHA-256：" + str(self.trace_sha256)
-        ))
+        self.notes_box.setPlainText(load_changelog(self.zh))
         self.hw_lbl.setText(self._t("POWER diagnostic firmware:", "POWER 诊断固件："))
         how = self._t("How to choose?", "如何选择？")
         self.hw_help.setText(f'<a href="#">{how}</a>')
@@ -944,8 +953,8 @@ class MainWindow(QMainWindow):
         if self.device_ok and self.boot_ver:
             b = self.boot_ver
             self.device_lbl.setText(self._t(
-                f"Adapter: Connected, bootloader {b[0]}.{b[1]}.{b[2]}",
-                f"转接环：已连接，引导程序版本 {b[0]}.{b[1]}.{b[2]}"
+                f"Device: Connected — Techart EA9\\nBootloader version: {b[0]}.{b[1]}.{b[2]}",
+                f"设备：已连接 — Techart EA9\\n引导版本：{b[0]}.{b[1]}.{b[2]}"
             ))
             self.status_lbl.setText(self._t(
                 f"Ready to write firmware {v[0]}.{v[1]}.{v[2]}.",
