@@ -89,17 +89,17 @@ jobs:
             --add-data "tools/win_updater/assets/hw_version.jpg;win_assets" `
             --add-data "tools/mac_updater/assets/e9-lab-logo.svg;assets" `
             tools/mac_updater/ea9_mac_updater.py
-          if (-not (Test-Path "dist/E9ReverseEngineeringLab-Windows.exe")) {
+          if (-not (Test-Path "dist/EA9ReverseEngineeringLaboratory-Windows.exe")) {
             throw "Windows updater EXE was not produced."
           }
-          $hash = (Get-FileHash "dist/E9ReverseEngineeringLab-Windows.exe" -Algorithm SHA256).Hash.ToLower()
-          "$hash  E9ReverseEngineeringLab-Windows.exe" | Out-File -Encoding ascii "dist/E9ReverseEngineeringLab-Windows.exe.sha256"
+          $hash = (Get-FileHash "dist/EA9ReverseEngineeringLaboratory-Windows.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  EA9ReverseEngineeringLaboratory-Windows.exe" | Out-File -Encoding ascii "dist/EA9ReverseEngineeringLaboratory-Windows.exe.sha256"
           Write-Host "Windows EXE SHA-256: $hash"
 
       - name: Smoke-test packaged GUI startup
         shell: pwsh
         run: |
-          $process = Start-Process -FilePath "dist/E9ReverseEngineeringLab-Windows.exe" -PassThru
+          $process = Start-Process -FilePath "dist/EA9ReverseEngineeringLaboratory-Windows.exe" -PassThru
           Start-Sleep -Seconds 8
           $process.Refresh()
           if ($process.HasExited) {
@@ -117,5 +117,5 @@ jobs:
         with:
           name: EA9-Reverse-Engineering-Laboratory-Windows-x64
           path: |
-            dist/E9ReverseEngineeringLab-Windows.exe
-            dist/E9ReverseEngineeringLab-Windows.exe.sha256
+            dist/EA9ReverseEngineeringLaboratory-Windows.exe
+            dist/EA9ReverseEngineeringLaboratory-Windows.exe.sha256
