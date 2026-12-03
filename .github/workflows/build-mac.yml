@@ -2,6 +2,17 @@ name: Build macOS Updater
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - af-s-stock-clone
+    paths:
+      - '.github/workflows/build-mac.yml'
+      - 'tools/mac_updater/**'
+      - 'tools/win_updater/src/Firmware.cs'
+      - 'tools/win_updater/changelog*.txt'
+      - '.github/actions/build-power-firmware/**'
+      - 'src/**'
+      - 'Makefile'
 jobs:
   build-power:
     runs-on: ubuntu-24.04
@@ -54,23 +65,24 @@ jobs:
 
       - name: Build .app and package .dmg
         run: |
-          pyinstaller --noconfirm --windowed --name EA9ProjectPOWER \
+          pyinstaller --noconfirm --windowed --name E9ReverseEngineeringLab \
             --hidden-import hid \
             --paths tools --paths tools/win_updater \
             --add-data "build/ea9-rebuild-power.bin:firmware" \
             --add-data "tools/win_updater/src/Firmware.cs:win_src" \
             --add-data "tools/win_updater/changelog.txt:win_docs" \
             --add-data "tools/win_updater/changelog.zh.txt:win_docs" \
-            --add-data "tools/win_updater/assets/hw_version.jpg:win_assets" \
+            --add-data "tools/win_updater/assets/hw_version.jpg:win_assets" \\
+            --add-data "tools/mac_updater/assets/e9-lab-logo.svg:assets" \\
             tools/mac_updater/ea9_mac_updater.py
           mkdir -p out_dmg
-          hdiutil create -volname "EA9-Project-POWER-Diag" \
+          hdiutil create -volname "E9-Reverse-Engineering-Lab" \
             -srcfolder dist/EA9ProjectPOWER.app \
             -ov -format UDZO \
-            "out_dmg/EA9-Project-POWER-Diag-macOS-${{ matrix.arch_name }}.dmg"
+            "out_dmg/E9-Reverse-Engineering-Lab-macOS-${{ matrix.arch_name }}.dmg"
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EA9-Project-POWER-Diag-macOS-${{ matrix.arch_name }}
+          name: E9-Reverse-Engineering-Lab-macOS-${{ matrix.arch_name }}
           path: out_dmg/*.dmg
