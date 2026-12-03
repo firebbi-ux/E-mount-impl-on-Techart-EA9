@@ -628,7 +628,6 @@ class MainWindow(QMainWindow):
         self.single_name = QLineEdit(DEFAULT_NAME)
         self.single_name.setMaxLength(63)
         self.single_focal.textChanged.connect(lambda txt: self._auto_xpd(txt, self.single_xpd))
-        self._auto_xpd(self.single_focal.text(), self.single_xpd)
 
         xpd_row = QHBoxLayout()
         xpd_row.setContentsMargins(0, 0, 0, 0)
