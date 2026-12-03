@@ -154,6 +154,43 @@ class HelpDialog(QDialog):
         self.adjustSize()
 
 
+class AdaptiveMessageBox:
+    """Consistent, word-wrapped and resizable message dialogs."""
+
+    @staticmethod
+    def _show(parent, title, text, icon, buttons, default_button):
+        box = QMessageBox(parent)
+        box.setWindowTitle(title)
+        box.setText(str(text))
+        box.setIcon(icon)
+        box.setStandardButtons(buttons)
+        if default_button != QMessageBox.NoButton:
+            box.setDefaultButton(default_button)
+        box.setSizeGripEnabled(True)
+        box.setMinimumWidth(520)
+        box.setMaximumWidth(900)
+        for label in box.findChildren(QLabel):
+            label.setWordWrap(True)
+            label.setMinimumWidth(480)
+        return box.exec()
+
+    @staticmethod
+    def warning(parent, title, text, buttons=QMessageBox.Ok, defaultButton=QMessageBox.NoButton):
+        return AdaptiveMessageBox._show(parent, title, text, QMessageBox.Warning, buttons, defaultButton)
+
+    @staticmethod
+    def information(parent, title, text, buttons=QMessageBox.Ok, defaultButton=QMessageBox.NoButton):
+        return AdaptiveMessageBox._show(parent, title, text, QMessageBox.Information, buttons, defaultButton)
+
+    @staticmethod
+    def critical(parent, title, text, buttons=QMessageBox.Ok, defaultButton=QMessageBox.NoButton):
+        return AdaptiveMessageBox._show(parent, title, text, QMessageBox.Critical, buttons, defaultButton)
+
+    @staticmethod
+    def question(parent, title, text, buttons=QMessageBox.Yes | QMessageBox.No, defaultButton=QMessageBox.NoButton):
+        return AdaptiveMessageBox._show(parent, title, text, QMessageBox.Question, buttons, defaultButton)
+
+
 class HidBootloader:
     def __init__(self, path):
         self.dev = hid.device()
@@ -505,7 +542,6 @@ class MainWindow(QMainWindow):
 
         self.resize(1160, 900)
         self.setMinimumSize(1040, 820)
-        self.setSizeGripEnabled(True)
         logo_path = os.path.join(BASE_DIR if getattr(sys, 'frozen', False) else os.path.dirname(__file__), 'assets', 'e9-lab-logo.svg')
         if os.path.isfile(logo_path):
             self.setWindowIcon(QIcon(logo_path))
@@ -724,10 +760,12 @@ class MainWindow(QMainWindow):
         self.custom_firmware_info = QLabel()
         self.custom_firmware_info.setWordWrap(True)
         self.custom_select_btn = QPushButton()
-        self.custom_select_btn.setMinimumHeight(38)
+        self.custom_select_btn.setMinimumHeight(36)
+        self.custom_select_btn.setMinimumWidth(150)
         self.custom_select_btn.clicked.connect(self.on_choose_custom_firmware)
         self.custom_write_btn = QPushButton()
         self.custom_write_btn.setMinimumHeight(36)
+        self.custom_write_btn.setMinimumWidth(150)
         self.custom_write_btn.setStyleSheet("QPushButton { background-color: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight); border-radius: 7px; padding: 6px 10px; font-weight: 600; }")
         self.custom_write_btn.setEnabled(False)
         self.custom_write_btn.clicked.connect(self.on_write_custom_firmware)
@@ -953,8 +991,8 @@ class MainWindow(QMainWindow):
         if self.device_ok and self.boot_ver:
             b = self.boot_ver
             self.device_lbl.setText(self._t(
-                f"Device: Connected — Techart EA9\\nBootloader version: {b[0]}.{b[1]}.{b[2]}",
-                f"设备：已连接 — Techart EA9\\n引导版本：{b[0]}.{b[1]}.{b[2]}"
+                f"Device: Connected — Techart EA9\nBootloader version: {b[0]}.{b[1]}.{b[2]}",
+                f"设备：已连接 — Techart EA9\n引导版本：{b[0]}.{b[1]}.{b[2]}"
             ))
             self.status_lbl.setText(self._t(
                 f"Ready to write firmware {v[0]}.{v[1]}.{v[2]}.",
@@ -1071,7 +1109,7 @@ class MainWindow(QMainWindow):
         self._refresh_custom_firmware_label()
         self._refresh_custom_controls()
         if not path.lower().endswith(".bin"):
-            QMessageBox.warning(self, self.windowTitle(), self._t(
+            AdaptiveMessageBox.warning(self, self.windowTitle(), self._t(
                 "Select a standalone application .bin file, not a full-flash backup.",
                 "请选择独立应用程序 .bin 文件，不要选择完整 Flash 备份。"
             ))
@@ -1153,7 +1191,7 @@ class MainWindow(QMainWindow):
             "This operation only reads the adapter's 128 KiB flash. It does not erase or write firmware. Continue?",
             "此操作只读取转接环的 128 KiB Flash，不擦除、不写入固件。确认开始备份？"
         )
-        if QMessageBox.question(
+        if AdaptiveMessageBox.question(
             self, self.windowTitle(), prompt,
             QMessageBox.Ok | QMessageBox.Cancel
         ) != QMessageBox.Ok:
@@ -1191,11 +1229,11 @@ class MainWindow(QMainWindow):
             # Backup completion is intentionally independent from lens-config
             # parsing and UI mutation. Loading is a separate user-triggered action.
             logging.info("Backup UI completion: showing success dialog")
-            QMessageBox.information(self, self.windowTitle(), msg)
+            AdaptiveMessageBox.information(self, self.windowTitle(), msg)
             logging.info("Backup UI completion: success dialog closed")
         else:
             logging.error("Backup worker reported failure: %s", msg)
-            QMessageBox.critical(self, self.windowTitle(), msg)
+            AdaptiveMessageBox.critical(self, self.windowTitle(), msg)
         # Do not immediately reopen the HID handle from this completion slot.
         # The backup worker has closed it; normal polling handles later USB events.
         logging.info("Backup completion UI settled; device_ok=%s path_present=%s",
