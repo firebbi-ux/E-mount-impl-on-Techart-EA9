@@ -965,24 +965,24 @@ class MainWindow(QMainWindow):
     def show_about(self):
         if self.zh:
             text = (
-                f"{APP_NAME}\\n版本：v{APP_VERSION}\\n发布日期：{APP_RELEASE_DATE}\\n\\n"
-                "开源研究项目\\n\\n项目简介\\n"
+                f"{APP_NAME}\n版本：v{APP_VERSION}\n发布日期：{APP_RELEASE_DATE}\n\n"
+                "开源研究项目\n\n项目简介\n"
                 "EA9 逆向工程实验室是一项围绕 Techart EA9 转接环开展的开源逆向工程研究项目。"
                 "项目致力于通过协议分析、固件研究、硬件测试与软件开发，持续探索 Sony E 卡口通信机制及 EA9 转接环的功能实现，"
-                "并为相关研究提供固件管理、镜头配置、数据备份与恢复等工具。\\n\\n"
-                f"作者\\n{APP_AUTHOR_ZH}\\n\\n特别致谢\\n"
+                "并为相关研究提供固件管理、镜头配置、数据备份与恢复等工具。\n\n"
+                f"作者\n{APP_AUTHOR_ZH}\n\n特别致谢\n"
                 "特别感谢魏子谦（Weiziqian）在 Sony E 卡口协议研究、Techart EA9 逆向工程及相关开源项目中作出的卓越贡献。"
                 "同时感谢 GitHub 提供的开源协作平台及其生态，为相关研究成果的交流、积累与持续发展提供重要支持。"
             )
         else:
             text = (
-                f"{APP_NAME_EN}\\nVersion: v{APP_VERSION}\\nRelease date: {APP_RELEASE_DATE}\\n\\n"
-                "Open-source research project\\n\\nAbout the Project\\n"
+                f"{APP_NAME_EN}\nVersion: v{APP_VERSION}\nRelease date: {APP_RELEASE_DATE}\n\n"
+                "Open-source research project\n\nAbout the Project\n"
                 "EA9 Reverse Engineering Laboratory is an open-source reverse engineering research project focused on the Techart EA9 adapter. "
                 "Through protocol analysis, firmware research, hardware testing, and software development, the project investigates Sony E-mount "
                 "communication mechanisms and the functional implementation of the EA9 adapter. It also provides tools for firmware management, "
-                "lens configuration, data backup, and recovery.\\n\\n"
-                f"Authors\\n{APP_AUTHOR_EN}\\n\\nSpecial Thanks\\n"
+                "lens configuration, data backup, and recovery.\n\n"
+                f"Authors\n{APP_AUTHOR_EN}\n\nSpecial Thanks\n"
                 "Our special thanks go to Weiziqian (魏子谦) for his outstanding contributions to Sony E-mount protocol research, "
                 "Techart EA9 reverse engineering, and related open-source projects. We also sincerely thank GitHub for providing the "
                 "open-source collaboration platform and ecosystem that support the sharing, accumulation, and continued development of research findings."
@@ -1217,13 +1217,13 @@ class MainWindow(QMainWindow):
         size = len(self.custom_image)
         digest = self.custom_firmware_sha256 or hashlib.sha256(self.custom_image).hexdigest()
         prompt = self._t(
-            f"Write this custom firmware image to the connected EA9?\\n\\n"
-            f"File: {name}\\nSize: {size:,} bytes\\nSHA-256: {digest}\\n\\n"
+            f"Write this custom firmware image to the connected EA9?\n\n"
+            f"File: {name}\nSize: {size:,} bytes\nSHA-256: {digest}\n\n"
             "This writes firmware only. Lens configuration in this window will NOT be merged or changed. "
             "The bootloader and TRACE LOG region are outside the permitted write range. "
             "Keep USB connected until the final DATA ACK. Continue?",
-            f"确定向已连接的 EA9 写入以下自选固件吗？\\n\\n"
-            f"文件：{name}\\n大小：{size:,} 字节\\nSHA-256：{digest}\\n\\n"
+            f"确定向已连接的 EA9 写入以下自选固件吗？\n\n"
+            f"文件：{name}\n大小：{size:,} 字节\nSHA-256：{digest}\n\n"
             "本操作只写入固件，不会合并或修改当前界面中的镜头配置。"
             "引导区和 TRACE 日志区不在允许写入范围内。必须保持 USB 连接，直到最后一个 DATA ACK。确认继续？"
         )
@@ -1454,15 +1454,15 @@ class MainWindow(QMainWindow):
                     f"{SLOT_APERTURES[i]}：{mm} mm，出瞳 {xpd:g} mm，“{name}”"
                 ))
         prompt = self._t(
-            "The project POWER 诊断固件 will be flashed with these lens settings:\\n\\n"
-            + "\\n".join(lines)
-            + f"\\n\\nPatched image: {len(patched)} bytes\\nSHA-256: {digest}\\n"
-            + "The bootloader accepts sequential application-image writes, so this operation rewrites the TRACE application image with the new lens block. It does not write the bootloader or TRACE log region. Each DATA packet is ACKed; no READ follows the stream.\\n"
+            "The project POWER 诊断固件 will be flashed with these lens settings:\n\n"
+            + "\n".join(lines)
+            + f"\n\nPatched image: {len(patched)} bytes\nSHA-256: {digest}\n"
+            + "The bootloader accepts sequential application-image writes, so this operation rewrites the TRACE application image with the new lens block. It does not write the bootloader or TRACE log region. Each DATA packet is ACKed; no READ follows the stream.\n"
             + "Make a full 128 KiB backup first. Continue?",
-            "即将把以下镜头参数写入项目 POWER 诊断固件并烧录：\\n\\n"
-            + "\\n".join(lines)
-            + f"\\n\\n配置后镜像：{len(patched)} 字节\\nSHA-256：{digest}\\n"
-            + "EA9 引导程序只支持连续写入应用镜像，因此本操作会将包含新镜头配置的 TRACE 应用镜像整体写入；不会写入引导区或 TRACE 日志区，每个 DATA 数据包收到 ACK 后继续，数据流结束后不再发送 READ。\\n"
+            "即将把以下镜头参数写入项目 POWER 诊断固件并烧录：\n\n"
+            + "\n".join(lines)
+            + f"\n\n配置后镜像：{len(patched)} 字节\nSHA-256：{digest}\n"
+            + "EA9 引导程序只支持连续写入应用镜像，因此本操作会将包含新镜头配置的 TRACE 应用镜像整体写入；不会写入引导区或 TRACE 日志区，每个 DATA 数据包收到 ACK 后继续，数据流结束后不再发送 READ。\n"
             + "请先完成 128 KiB 完整 Flash 备份。确认继续？"
         )
         if QMessageBox.question(self, self.windowTitle(), prompt,
@@ -1596,14 +1596,14 @@ class MainWindow(QMainWindow):
             ))
             return
         prompt = self._t(
-            "DANGER: This will replace the EA9 application area with the exact application bytes from this backup.\\n\\n"
-            f"Backup SHA-256: {digest}\\nApplication SHA-256: {app_digest}\\n"
+            "DANGER: This will replace the EA9 application area with the exact application bytes from this backup.\n\n"
+            f"Backup SHA-256: {digest}\nApplication SHA-256: {app_digest}\n"
             "Before writing, the connected bootloader will be read twice to confirm stable reads; exact backup identity is NOT verified. "
             "Proceed only if you independently know this backup came from this exact physical adapter. SHA-256 proves file integrity, not device identity; cancel if uncertain. "
             "Only 0x5000..0x15FFF is written. Bootloader 0x0000..0x4FFF and TRACE LOG from 0x16000 are excluded. "
             "Keep USB connected until the final DATA ACK arrives. No READ/CHECK follows the stream. Continue?",
-            "危险操作：即将用此备份中的原始应用区字节完整替换 EA9 当前应用区。\\n\\n"
-            f"完整备份 SHA-256：{digest}\\n应用区 SHA-256：{app_digest}\\n"
+            "危险操作：即将用此备份中的原始应用区字节完整替换 EA9 当前应用区。\n\n"
+            f"完整备份 SHA-256：{digest}\n应用区 SHA-256：{app_digest}\n"
             "写入前会对当前 USB 引导区独立读取两次，确认读取稳定；这不构成设备身份匹配。"
             "只有你能独立确认这份备份确实来自眼前这台 EA9 时才继续。SHA-256 只能证明文件完整，不能证明设备身份；不确定就取消。"
             "本操作只写 0x5000..0x15FFF；不写引导区 0x0000..0x4FFF，也不写 0x16000 起的 TRACE 日志区。"
