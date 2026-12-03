@@ -5,66 +5,15 @@ autofocus — running on real hardware.
 
 ---
 
-## 1. Introduction
-
-*Source: ADAPTED from the upstream project; project-specific research updates are identified below.*
-
-### 1.1 Purpose
-
-**The main goal is to provide a reference implementation of the Sony E-mount
-protocol with working autofocus.**
-
-Sony's E-mount lens protocol is undocumented. There is a good body of
-reverse-engineering work on the *wire format* (see [Prior work](#13-prior-work)),
-but very little on what a lens actually has to *do* to make a modern body focus:
-which messages must be answered, in what order, which fields the body reads, and
-what it does when a field is wrong. This project is that missing half — firmware
-that completes the handshake, accepts focus commands, drives a real mechanism and
-reports back, on a current body.
-
-The protocol specification this code implements is maintained separately, one
-document per message ID:
-
-> **[Sony E-mount protocol reverse-engineering](https://github.com/weiziqian/E-mount-protocol-RE)**
-
-The two repositories are meant to be read together. Every claim in the spec
-carries a confidence label, and much of it was confirmed — or corrected — by
-running this firmware against a camera and watching what happened.
-
-**The secondary goal** is to improve the Techart LM-EA9 itself: better focus
-accuracy, and a wider usable focus range than the stock firmware allows.
-
-### 1.2 Test platform
-
-**Techart LM-EA9**, a Leica M → Sony E autofocus adapter.
-
-Testing documented in the current research stage has been performed on a
-**Sony A7R III (A7R3)** with a Techart LM-EA9. Earlier protocol-development work
-also used a Sony a9 II; body-specific behaviour and protocol interpretations
-must not be assumed to transfer unchanged between generations.
-
-### 1.3 Prior work
-
-This project stands on two pieces of earlier work, and would not have been
-possible without either:
-
-- **[Entropy512 / Andrew Dodd](https://github.com/Entropy512/sigrok-dumps/tree/emount/lens_mounts/sony_emount)**
-  — logic-analyser captures of real E-mount traffic, plus the sigrok protocol
-  decoder that makes them readable. These captures are the ground truth for the
-  frame format, the checksum, and the field layout of several messages.
-- **[LexOptical / E-Mount](https://github.com/LexOptical/E-Mount)** — an
-  implementation of the protocol, including the naming of the header fields
-  (`START_BYTE`, 16-bit length, class, sequence, type) that turned a pile of
-  bytes into a structure.
-
-Thank you both.
-
-### 1.4 Project lineage and contributions
+## Project lineage, contributors and acknowledgements
 
 This repository is a **second-stage research and engineering project** built
-on the earlier open-source work of **[Weiziqian](https://github.com/weiziqian)**,
-including the original E-mount implementation and the early reverse engineering
-of the Techart LM-EA9. The project does not claim authorship of that upstream
+on two Weiziqian projects that form the upstream foundation of this work:
+
+- **[E-mount AF implementation on the Techart LM-EA9](https://github.com/weiziqian/E-mount-impl-on-Techart-EA9)** — the original EA9 firmware implementation and early adapter reverse engineering.
+- **[Sony E-mount protocol reverse-engineering](https://github.com/weiziqian/E-mount-protocol-RE)** — the companion protocol research repository, documenting the E-mount messages and payload fields.
+
+The current repository does not claim authorship of either upstream foundation. The inherited implementation and protocol research are the starting point from which the present hardware experiments, firmware changes, diagnostic instrumentation and engineering tools have been developed. The project does not claim authorship of that upstream
 foundation. The inherited implementation and earlier protocol work are the
 starting point from which the current hardware experiments, firmware changes,
 diagnostic instrumentation and engineering tools have been developed.
@@ -103,6 +52,71 @@ investigation possible. New findings are documented with their evidence limits;
 unresolved fields and negative experimental results are retained rather than
 presented as decoded facts.
 
+
+---
+
+## 1. Introduction
+
+*Source: ADAPTED from the upstream project; project-specific research updates are identified below.*
+
+### 1.1 Purpose
+
+*UPSTREAM — original project purpose text, retained.*
+
+**The main goal is to provide a reference implementation of the Sony E-mount
+protocol with working autofocus.**
+
+Sony's E-mount lens protocol is undocumented. There is a good body of
+reverse-engineering work on the *wire format* (see [Prior work](#13-prior-work)),
+but very little on what a lens actually has to *do* to make a modern body focus:
+which messages must be answered, in what order, which fields the body reads, and
+what it does when a field is wrong. This project is that missing half — firmware
+that completes the handshake, accepts focus commands, drives a real mechanism and
+reports back, on a current body.
+
+The protocol specification this code implements is maintained separately, one
+document per message ID:
+
+> **[Sony E-mount protocol reverse-engineering](https://github.com/weiziqian/E-mount-protocol-RE)**
+
+The two repositories are meant to be read together. Every claim in the spec
+carries a confidence label, and much of it was confirmed — or corrected — by
+running this firmware against a camera and watching what happened.
+
+**The secondary goal** is to improve the Techart LM-EA9 itself: better focus
+accuracy, and a wider usable focus range than the stock firmware allows.
+
+### 1.2 Test platform
+
+*ADAPTED — original test-platform description updated to include the current A7R III research platform.*
+
+**Techart LM-EA9**, a Leica M → Sony E autofocus adapter.
+
+Testing documented in the current research stage has been performed on a
+**Sony A7R III (A7R3)** with a Techart LM-EA9. Earlier protocol-development work
+also used a Sony a9 II; body-specific behaviour and protocol interpretations
+must not be assumed to transfer unchanged between generations.
+
+### 1.3 Prior work
+
+*ADAPTED — original acknowledgements retained; the two Weiziqian upstream repositories are now explicitly linked above.*
+
+The protocol and implementation foundations used by this project are the two
+Weiziqian repositories linked in the project-lineage section above. This README
+also retains the upstream acknowledgements to the earlier researchers whose
+captures and implementation work helped establish the protocol's wire format:
+
+- **[Entropy512 / Andrew Dodd](https://github.com/Entropy512/sigrok-dumps/tree/emount/lens_mounts/sony_emount)**
+  — logic-analyser captures of real E-mount traffic, plus the sigrok protocol
+  decoder that makes them readable. These captures are the ground truth for the
+  frame format, the checksum, and the field layout of several messages.
+- **[LexOptical / E-Mount](https://github.com/LexOptical/E-Mount)** — an
+  implementation of the protocol, including the naming of the header fields
+  (`START_BYTE`, 16-bit length, class, sequence, type) that turned a pile of
+  bytes into a structure.
+
+Thank you both.
+
 ---
 
 ## 2. The Techart LM-EA9
@@ -114,6 +128,8 @@ presented as decoded facts.
 </p>
 
 ### 2.1 What it is
+
+*UPSTREAM — original hardware description, retained.*
 
 The LM-EA9 is an adapter that lets a **Leica M mount lens** be used on a **Sony E
 mount body**, with autofocus.
@@ -130,6 +146,8 @@ target; the adapter's job is to get the mechanism there and report its position.
 **The adapter does not autofocus — it is a focus actuator.**
 
 ### 2.2 Why the LM-EA9
+
+*ADAPTED — inherited description with current project tooling and findings incorporated.*
 
 Because you can run your own code on it, easily and safely:
 
@@ -153,6 +171,8 @@ where the full loop — read the stock firmware, understand it, write your own,
 flash it, read the logs back — is open end to end.
 
 ### 2.3 Hardware
+
+*ADAPTED — inherited hardware overview, revised with current firmware and flash-layout findings.*
 
 Everything below was recovered from the firmware image and from flash dumps of a
 real unit.
@@ -222,6 +242,8 @@ afterwards.
 
 ### 2.4 Known limitations of the stock firmware
 
+*ADAPTED — inherited observations retained where applicable and revised against subsequent tests.*
+
 **1. Poor support for older Sony bodies.** The adapter is known to work
 inconsistently on earlier E-mount cameras. Capability negotiation differs
 between generations — the set of message IDs a body offers grows with each
@@ -263,6 +285,8 @@ continuous-drive focus mode a body uses for video.
 *Source: PROJECT / ADAPTED. These findings combine current project hardware tests, firmware analysis and explicitly qualified protocol references.*
 
 ### 3.1 Autofocus behaviour on the Sony A7R III
+
+*PROJECT — current-stage A7R III hardware observations.*
 
 The current findings below are specific to the tested combination of **Sony A7R
 III + Techart LM-EA9**, with protocol identity `0x07 pl[0] = 0x01` and Lens ID
@@ -328,6 +352,8 @@ is classified this way by the A7R III has not yet been identified.
 
 ### 3.2 Message `0x01` capability bitmap: current interpretation
 
+*PROJECT — current-stage source analysis and camera-behaviour findings.*
+
 The eight-byte capability bitmap is little-endian. As documented beside
 `em_body_offer` in `src/emount.h`, bitmap bit `n` means that the body
 supports message ID `n + 1`. The adapter's message `0x01` response currently
@@ -364,6 +390,8 @@ which fallback the camera will choose.
 
 ### 3.3 Message `0x08` descriptor bytes tested
 
+*PROJECT — current-stage descriptor experiments; interpretations are qualified by evidence.*
+
 | Payload field | Yongnuo 50 DF template | Techart EA9 stock value | A7R3 AF-S result |
 |---|---:|---:|---|
 | `pl[85]` (payload index 91) | `0x80` | `0x04` | Restoring `0x04` did not restore phase-detect indicators or improve AF-S materially. The source comment notes that A7 IV firmware tests bit 7 in several AF functions; the precise meaning and cross-body effect remain unconfirmed. |
@@ -375,6 +403,8 @@ the motor twitching is caused by mechanical backlash alone.
 
 
 ### 3.4 Native-lens Scan behaviour and the Slot A experiment
+
+*PROJECT — current-stage firmware analysis and controlled hardware experiments.*
 
 The Flexible Spot AF-S Scan path is not, by itself, evidence of an invalid
 adapter protocol. The reverse-engineering notes for the Yongnuo 50 mm F1.8 DF
@@ -418,6 +448,8 @@ not a decoded definition.
 
 ### Slot B: current baseline and unresolved physical meaning
 
+*PROJECT — current source placement and experimental evidence; physical decoding remains open.*
+
 The current Slot B type 0 value is:
 
 ```
@@ -445,6 +477,8 @@ Slot B type 0. The value `24 00 00 00 00 00` is documented here as the current
 firmware baseline only; its physical meaning remains unresolved.
 
 ### 3.5 Motor control and fine-return accuracy
+
+*ADAPTED / PROJECT — inherited motor-control work plus subsequent project changes and measurements.*
 
 The ordinary Move path received a narrowly scoped tolerance change. The global
 `STOCK.tolerance = 12` and `FOCUS_DEADBAND_COUNTS = 12` remain unchanged.
@@ -474,6 +508,8 @@ not expose every subsequent body command and target.
 
 ### 3.6 Shutdown standby power observation
 
+*PROJECT — current-stage power-state instrumentation and observations.*
+
 The shutdown path now places the adapter into a low-power standby state after
 the shutdown handshake. Before standby, `powerdown_signal()` stops motor
 drive, drives PA19 low, disables TCC0, SERCOM0 and the ADC, releases SPI pin
@@ -499,6 +535,8 @@ against a real camera unless the note says otherwise.
 
 ### Protocol
 
+*ADAPTED — inherited implementation-status structure updated for the current branch.*
+
 | # | Feature | Done | Notes |
 |---|---|:---:|---|
 | 1 | Power-on handshake | ✅ | Full init sequence; the camera identifies the lens, shows its name and firmware version, and holds power indefinitely. |
@@ -521,6 +559,8 @@ against a real camera unless the note says otherwise.
 
 ### LM-EA9 specific
 
+*ADAPTED — inherited implementation-status structure updated for the current branch.*
+
 | # | Feature | Done | Notes |
 |---|---|:---:|---|
 | 1 | **Motor control** | | |
@@ -537,6 +577,8 @@ against a real camera unless the note says otherwise.
 *Source: ADAPTED / PROJECT. Build and flashing instructions inherit the upstream workflow and include subsequent project tooling and safety changes.*
 
 ### 4.1 Prerequisites
+
+*UPSTREAM / ADAPTED — original build prerequisites retained, with current platform notes.*
 
 ```bash
 sudo apt install make python3
@@ -557,6 +599,8 @@ somewhere — the build needs its `CMSIS/`, `hal/`, `hpl/`, `hri/` and `config/`
 directories.
 
 ### 4.2 Build
+
+*ADAPTED — original build instructions extended for the current build configurations.*
 
 The two paths above are the only things you normally need to set:
 
@@ -657,6 +701,8 @@ TRACE capture semantics and the USB flasher's readback / boundary safeguards.
 
 ### 4.3 Flash
 
+*ADAPTED — inherited flashing workflow revised for the current tools and safeguards.*
+
 Connect the adapter to the computer by USB. **No camera, no lens** — the
 bootloader runs on USB power alone. It enumerates as HID `0483:575A`.
 
@@ -732,6 +778,8 @@ python3 tools/decode_proto_diag.py dump.bin
 
 ### 4.4 What to change for your lens
 
+*UPSTREAM — original guidance retained unless otherwise noted.*
+
 Everything the adapter tells the camera about the lens in front of it is a
 constant in **[`src/emount.h`](src/emount.h)**, spliced into the message
 templates in [`src/emount_packets.c`](src/emount_packets.c) at compile time. The adapter has no electrical
@@ -779,6 +827,8 @@ and Slot B's six-byte type 0 row must not be assigned physical units or a
 camera-side effect without further evidence.
 
 ### 4.5 If something goes wrong
+
+*UPSTREAM / ADAPTED — original troubleshooting guidance retained and extended where needed.*
 
 **You cannot brick the adapter by flashing a bad application image.** The
 bootloader owns `0x0000`–`0x5000`, runs first on every power-up, and does not
