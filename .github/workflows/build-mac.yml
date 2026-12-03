@@ -56,17 +56,23 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install PySide6 hidapi pyinstaller
+          pip install PySide6 hidapi pyinstaller pillow
 
       - name: Validate lens TXT format and firmware conversion
         run: |
           python -m py_compile tools/mac_updater/ea9_mac_updater.py tools/mac_updater/lens_config_txt.py tools/decode_proto_diag.py
           PYTHONPATH=tools/win_updater:tools/mac_updater python -m unittest discover -s tools/mac_updater -p 'test_*.py' -v
 
+      - name: Generate macOS app icon
+        run: |
+          python tools/mac_updater/build_app_icons.py
+          iconutil -c icns tools/mac_updater/assets/generated-icons/E9Lab.iconset -o tools/mac_updater/assets/e9-lab-logo.icns
+
       - name: Build .app and package .dmg
         run: |
           pyinstaller --noconfirm --windowed --name E9ReverseEngineeringLab \
             --hidden-import hid \
+            --icon tools/mac_updater/assets/e9-lab-logo.icns \
             --paths tools --paths tools/win_updater \
             --add-data "build/ea9-rebuild-power.bin:firmware" \
             --add-data "tools/win_updater/src/Firmware.cs:win_src" \
