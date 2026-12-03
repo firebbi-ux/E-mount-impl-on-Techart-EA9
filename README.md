@@ -36,9 +36,10 @@ accuracy, and a wider usable focus range than the stock firmware allows.
 
 **Techart LM-EA9**, a Leica M → Sony E autofocus adapter.
 
-Testing so far has been on a **Sony a9 II**. Other adapters and other bodies may
-be added later; nothing in `src/emount.c` is specific to the LM-EA9 beyond the
-stored reply tables.
+Testing documented in the current research stage has been performed on a
+**Sony A7R III (A7R3)** with a Techart LM-EA9. Earlier protocol-development work
+also used a Sony a9 II; body-specific behaviour and protocol interpretations
+must not be assumed to transfer unchanged between generations.
 
 ### 1.3 Prior work
 
@@ -211,45 +212,55 @@ continuous-drive focus mode a body uses for video.
 
 ## 3. AF-S findings and capability bitmap
 
-### 3.1 AF-S on the A7R3: the `0x07 pl[0] = 0x01` path
+### 3.1 Autofocus behaviour on the Sony A7R III
 
-The AF-S experiments on a Sony A7R3 have established the following result for
-the current adapter implementation:
+The current findings below are specific to the tested combination of **Sony A7R
+III + Techart LM-EA9**, with protocol identity `0x07 pl[0] = 0x01` and Lens ID
+`0xC563`. AF-area selection matters: Wide, Zone and Flexible Spot do not behave
+as one interchangeable “full-screen” mode.
 
-- With message `0x07 pl[0] = 0x01` (the native-lens device class), still-photo
-  AF-S operates through the body's **Scan** path rather than the expected
-  single-shot phase-detect path. No phase-detect focus indicator ("green
-  dots") appears.
-- Clearing the advertised Scan capability by changing
-  `em_msg_01[9]` from `0x5D` to `0x1D` did **not** make the body fall back
-  to the ordinary Move path. In that test, half-press produced no focus
-  command and the EA9 did not move. Restoring `0x5D` restored AF-S operation.
-- Two message `0x08` descriptor-byte tests were then performed separately
-  while keeping `pl[0] = 0x01` and `em_msg_01[9] = 0x5D`:
-  `pl[85]` / payload index 91 was changed from the Yongnuo value `0x80`
-  to the Techart stock value `0x04`; and payload index 23
-  (`pl[17]`) was changed from `0x00` to the Techart stock value `0x40`.
-  Neither test restored the green phase-detect indicators or materially
-  improved the observed AF-S behaviour.
-- With the two stock descriptor values (`pl[85] = 0x04`,
-  payload index 23 = `0x40`), AF-S remained operational but was very slow
-  and inaccurate, with frequent motor twitching.
+| AF area | AF-S / AF-A observation | Practical behaviour |
+|---|---|---|
+| **Wide** | Moving green phase-detection indicators (“green beans”) are visible in both AF-S and AF-A. | High focus accuracy in the tested scenes. When foreground and background are close in distance and the background has stronger contrast, Wide can be attracted to the background. |
+| **Zone** | The same moving green phase-detection indicators are visible in AF-S and AF-A. | More stable subject direction than Wide in the tested scenes; the zone constraint helps retain the intended subject while using on-sensor phase detection. |
+| **Flexible Spot** | No moving green phase-detection indicators were observed in AF-S or AF-A; these modes use the contrast-scan path in the tested setup. | Requires more care with aperture, magnification assistance and AF mode. AF-C is the strongest overall mode in this area: it can directly activate on-sensor phase tracking. |
 
-**Engineering conclusion for the tested A7R3 configuration:** retaining
-`0x07 pl[0] = 0x01` does not provide a working route to single-shot PDAF
-through the tested `0x08` descriptor adjustments. The body continues to use
-Scan for still-photo AF-S. Therefore, cloning the stock Techart AF-S
-single-shot behaviour by further static tuning of these tested `0x08`
-bytes is not a viable direction for the current goal. The active direction
-is to improve the accuracy and stability of the AF-S Scan path while
-preserving the `0x01` device class needed for the video-AF-compatible
-configuration.
+**Flexible Spot: AF mode and magnification.**
 
-This conclusion is deliberately scoped to the A7R3 and the tested firmware,
-message templates and byte changes. It does not claim that every Sony body
-or every possible `0x08` field has been exhaustively tested. The cause of
-the motor twitching (including possible mechanical backlash, command timing
-or encoder-feedback effects) has not yet been isolated.
+1. **AF-C** is the best overall combination observed for Flexible Spot. It can
+   directly activate on-sensor phase tracking.
+2. Before the local Move tolerance optimisation, AF-A was noticeably better
+   than AF-S because it could make a secondary fine correction after initial
+   lock. After the ordinary-Move tolerance was locally tightened to 6 counts,
+   AF-S could also make reliable small end-stage corrections after its scan
+   peak-and-return sequence. The final focus difference between AF-S and AF-A
+   became small; AF-A retained a slight advantage at extreme long distances and
+   macro distances.
+3. At **F1.4–F2.0**, unmagnified focus can retain some front/back-focus error.
+   With magnified assistance at **7× or less**, both AF-S and AF-A achieved a
+   high practical hit rate in the tested scenes. Fine motor movement could be
+   heard during AF-S correction. Above **10×**, locking became difficult except
+   on high-contrast targets. The explanation that heavy sensor-area cropping
+   reduces usable contrast gradients is a working hypothesis, not a confirmed
+   sensor-readout result. At **F2.8 and smaller apertures**, unmagnified
+   Flexible Spot focus was already practically usable.
+4. The point-focus precision observations were made near the **centre of the
+   image**. Edge-point deviations may involve lens field curvature, astigmatism,
+   reduced off-axis resolution or mismatch in the current lens optical profile;
+   they do not by themselves establish an adapter servo error.
+5. Lightweight lenses were generally easier to settle accurately than heavy,
+   all-brass vintage lenses. Axial inertia and guide friction are plausible
+   contributors, but have not been isolated by independent mechanical
+   measurements.
+
+For everyday use in the tested scenes, **Zone + AF-A** was the strongest
+balanced combination. Flexible Spot remains useful when deliberate point
+placement is more important; for it, AF-C gave the best overall result, while
+AF-S and AF-A benefited from magnification assistance at wide apertures.
+
+These are empirical findings from the tested body, lenses, apertures and
+scenes—not a claim that every Sony body or every AF-area implementation behaves
+the same way.
 
 ### 3.2 Message `0x01` capability bitmap: current interpretation
 
@@ -298,6 +309,80 @@ which fallback the camera will choose.
 established PDAF enable switch. None of the observations above proves that
 the motor twitching is caused by mechanical backlash alone.
 
+
+### 3.4 Native-lens Scan behaviour and the Slot A experiment
+
+The Flexible Spot AF-S Scan path is not, by itself, evidence of an invalid
+adapter protocol. The reverse-engineering notes for the Yongnuo 50 mm F1.8 DF
+show that the native lens also receives the camera's `0x1F Scan` command for
+the final confirmation stage of Flexible Spot AF-S (hybrid AF). The EA9's use
+of Scan in the tested `0x07 pl[0] = 0x01` configuration is therefore
+consistent with a native-lens protocol flow. This comparison is a protocol
+reference, not proof that every detail of the A7R III's internal AF state
+machine is identical.
+
+A non-zero Slot A experiment was performed without changing the device class
+or Lens ID. The all-zero six-byte Slot A row was temporarily replaced with the
+Yongnuo 50 mm F1.8 DF wide-open row:
+
+```
+B0 F5 48 3F 3C 25
+```
+
+In the tested Flexible Spot AF-S and AF-A cases, this did not activate phase
+detection and produced no clear positive or negative change in focus behaviour.
+The experiment was then cleaned up: **Slot A has been restored to six zero
+bytes** in commit
+[`31df9f2`](https://github.com/firebbi-ux/E-mount-impl-on-Techart-EA9/commit/31df9f20e2e85cad4c473fc8860730efac83f476).
+The experiment does not establish the physical meaning or units of Slot A.
+The earlier interpretation of Slot A as a spatial sampling grid has been
+withdrawn; the current working possibility is a shading-compensation curve,
+but its exact meaning remains unknown.
+
+### 3.5 Motor control and fine-return accuracy
+
+The ordinary Move path received a narrowly scoped tolerance change. The global
+`STOCK.tolerance = 12` and `FOCUS_DEADBAND_COUNTS = 12` remain unchanged.
+Instead, `focus_exec()` makes a local copy of the stock servo configuration
+for ordinary Move commands and sets only that copy's tolerance to **6
+encoder counts** before calling `focus_run()`. Scan Leg 2 retains its separate
+tolerance of **8**; `settle_counts = 20` and
+`stall_counts_as_arrival = 0` remain in force.
+
+The reason for the local change was visible in the small-return tests: with a
+12-count tolerance, requested corrections of 12–14 counts could terminate
+after only 1–4 counts of actual movement, leaving 10–12 counts of residual
+error. The wider move tests after the change converged much more closely:
+
+| Test | Requested delta | Actual movement | Residual error | Result |
+|---|---:|---:|---:|---|
+| TEST 1 | -12 | -2 | +10 | OK |
+| TEST 1 | -13 | -1 | +12 | OK |
+| TEST 1 | -14 | -4 | +10 | OK |
+| TEST 3, Boot 0 | +422 | +426 | +4 | OK, 463 ms |
+| TEST 3, Boot 2 | -1444 | -1439 | +5 | OK, 593 ms |
+
+The results support the practical improvement in the tested ordinary-Move
+cases. They do not mean every scan cancellation or every camera-initiated
+abort has a fully reconstructed return trajectory; the diagnostic records do
+not expose every subsequent body command and target.
+
+### 3.6 Shutdown standby power observation
+
+The shutdown path now places the adapter into a low-power standby state after
+the shutdown handshake. Before standby, `powerdown_signal()` stops motor
+drive, drives PA19 low, disables TCC0, SERCOM0 and the ADC, releases SPI pin
+multiplexing and holds the relevant lines low to avoid back-powering, removes
+power from the external magnetic encoder through PA16, and disables USART.
+
+In the latest observation, a freshly replaced battery showed **100%** before
+shutdown and still showed **100%** after approximately **10 hours** powered
+off. This means there was no visible battery-level decrease at the camera's
+display resolution during that interval; it does **not** prove physically zero
+current consumption. Longer observations are required before drawing a
+stronger conclusion.
+
+
 ---
 
 ## 3. Status
@@ -333,7 +418,7 @@ against a real camera unless the note says otherwise.
 |---|---|:---:|---|
 | 1 | **Motor control** | | |
 | 1.1 | Basic motor movement | ✅ | Closed loop on the encoder with four safety guards (runaway, wrong-way, timeout, stall), plus homing at boot and parking at shutdown. Tested against a simulated mechanism with encoder noise as well as on hardware. |
-| 1.2 | Servo control logic | ✅ | **Where it differs from the stock servo.** The stock runs a cascade — remaining distance → target speed through a four-rung staircase, then velocity error → duty through an incremental PID — at 11 ms per step, with no feedforward, a duty floor that climbs when nothing moves, and a flat 300 ms hold at the end of every move. This one keeps the cascade, because measurement said the structure was right, and changes five things: the staircase becomes a **continuous profile** (speed proportional to remaining distance, no rungs to jump between); the step rate goes to **5 ms**; a **feedforward term** computes the drive that produces the wanted speed instead of making the integrator earn it, which is what fixes small moves; there is **no derivative term** (the feedforward covers what it did, without amplifying encoder noise); and a move **ends when it arrives** — in position *and* slow enough that the coast cannot carry it back out — rather than after a fixed 300 ms. Every constant is measured on the adapter: speed gain, driven and coasting time constants, friction, breakaway spread, stopping distance. The loop this replaces stalled on small corrections and overshot large ones by 334–555 counts; this one lands within **12 counts (3 protocol units) worst case** and has not stalled in over 200 commanded moves. |
+| 1.2 | Servo control logic | ✅ | **Where it differs from the stock servo.** The stock runs a cascade — remaining distance → target speed through a four-rung staircase, then velocity error → duty through an incremental PID — at 11 ms per step, with no feedforward, a duty floor that climbs when nothing moves, and a flat 300 ms hold at the end of every move. This one keeps the cascade, because measurement said the structure was right, and changes five things: the staircase becomes a **continuous profile** (speed proportional to remaining distance, no rungs to jump between); the step rate goes to **5 ms**; a **feedforward term** computes the drive that produces the wanted speed instead of making the integrator earn it, which is what fixes small moves; there is **no derivative term** (the feedforward covers what it did, without amplifying encoder noise); and a move **ends when it arrives** — in position *and* slow enough that the coast cannot carry it back out — rather than after a fixed 300 ms. Every constant is measured on the adapter: speed gain, driven and coasting time constants, friction, breakaway spread, stopping distance. The loop this replaces stalled on small corrections and overshot large ones by 334–555 counts. The current ordinary-Move path applies a local **6-count tolerance** without changing the global stock tolerance; separate Scan Leg 2 tolerance remains 8. Representative long moves in TEST 3 ended with residual errors of +4 and +5 counts. Small-return tests showed why the narrower local tolerance matters: the former 12-count window could terminate before the requested fine correction had actually been completed. |
 
 | 2 | **Aperture** | | |
 | 2.1 | Use the aperture dial to set the lens focal length | ❌ | The adapter cannot know what M lens is mounted, but the camera's aperture dial is a free input channel the user could use to tell it. Not implemented — the adapter currently reports a **fixed 50 mm** to every camera. |
@@ -553,9 +638,8 @@ you know what to look for.
 | **Aperture, maximum** | `EM_APERTURE_MAX` | `0x11C0` = f/1.8 |
 | **Aperture, minimum** | `EM_APERTURE_MIN` | `0x11C0` = f/1.8 |
 | **Aperture, current** | `EM_APERTURE_NOW` | `0x11C0` = f/1.8 |
-| **Optical data, slot A** | `EM_SLOT_A` | `00 00 00 00 00 00` (none) |
-| **Optical data, slot B type 0** | `EM_SLOT_B_TYPE0` | `24 e1 f6 f6 f6 f5` |
-| **Optical data, slot B type 1** | `EM_SLOT_B_TYPE1` | `d1 d0 d5 e8 e9 ef` |
+| **Optical data, slot A** | `EM_SLOT_A` | `00 00 00 00 00 00` (restored baseline) |
+| **Optical data, slot B type 0** | `EM_SLOT_B_TYPE0` | `24 00 00 00 00 00` |
 
 **Focal length** is millimetres × 10, and it goes into every field that carries
 one. It is the number the camera displays *and* the one written to the
@@ -569,27 +653,21 @@ maximum aperture — and see the note below, because the optical row has to move
 with them. If you would rather report a range, the maximum and minimum
 are the two ends of it and the current value is what the body meters with.
 
-**The three optical rows** are written as six comma-separated bytes, without
-braces. They describe the lens's pupil geometry — slot A is where
-across the frame the correction curves are sampled, slot B type 0 is the pupil
-magnification (exit-pupil distance ÷ focal length) and slot B type 1 is the
-pupil size. Six bytes each, in the protocol's own block-float encoding, which
-is described in `E-mount-protocol-re/docs/optical_data.md`. They are what a
-body uses to correct off-axis phase detection, which is the failure this whole
-project started from: the stock adapter sends no slot A at all, a fixed slot B
-inherited from the Canon lens it impersonates, and a message 0x28 slot B that
-is the wrong row type for that field.
+**Optical-data interpretation remains partly unresolved.** Slot A is
+six bytes carried in the optical-data messages; its physical meaning and units
+have not been established. The earlier claim that it describes the across-frame
+sampling positions of a correction grid has been withdrawn. A shading-
+compensation curve is one current possibility, not a confirmed decoding. The
+non-zero Slot A experiment described in [§3.4](#34-native-lens-scan-behaviour-and-the-slot-a-experiment)
+did not activate PDAF in Flexible Spot AF-S or AF-A, and the shipped baseline
+has been restored to six zero bytes. Do not infer that Slot A is a PDAF enable
+switch from this experiment.
 
-Slot A goes into messages 0x05 and 0x28. The two slot B rows go to one message
-each — type 0 into message 0x05, type 1 into message 0x28 — because that is the
-type each message is supposed to carry.
-
-**Slot B type 1 and the aperture have to agree.** `value[0] × F` is the same
-constant ≈ 0.0998 for every lens measured, so that row encodes an f-number as
-surely as the aperture constants do. As shipped they agree — the row is a real
-f/1.8 row and the apertures declare f/1.8. If you change one, rescale the other
-by the ratio of the f-numbers, or the adapter describes two different lenses to
-the same body.
+The currently defined Slot B type 0 baseline is
+`24 00 00 00 00 00`. The physical interpretation of optical-data fields
+should be treated according to the evidence in the protocol reverse-
+engineering repository; do not assume that a field name or an earlier
+description establishes its units or camera-side effect.
 
 ### 4.5 If something goes wrong
 
