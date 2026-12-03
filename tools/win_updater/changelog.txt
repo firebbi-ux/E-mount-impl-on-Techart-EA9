@@ -1,3 +1,16 @@
+E9 Reverse Engineering Lab v1.0.0 (2026-12-03)
+
+This is the updater application's own version; it is separate from the EA9 bootloader and adapter firmware versions.
+- Introduced the E9 Reverse Engineering Lab brand and standalone microscope SVG mark.
+- Redesigned the shared Windows/macOS layout with responsive sizing, aligned lens columns and balanced action controls.
+- Made release notes a fixed-height, independently scrollable region; other main-window sections do not scroll.
+- Kept all eight multi-lens rows and their focal-length, lens-name and exit-pupil inputs visible at all times.
+- Displayed the bootloader version actually read from a connected adapter.
+- Unified write-action styling and improved live status space and resizable help dialogs.
+- Followed the operating-system appearance instead of forcing dark-colored group panels.
+
+==== Previous client and firmware release history ====
+
 Custom Exit Pupil (0.5 mm Step) & Cross-Platform Edition v2.4.0-XPD0.5 (2026-11-27)
 
 This release is a client-side enhancement built upon Ziqian Wei's open-source Community EA9 Firmware v2.4.0 (the embedded firmware binary itself remains the unmodified official v2.4.0). Key changes:
