@@ -1,0 +1,109 @@
+name: Build Windows Python Updater
+
+on:
+  # Updater packaging is intentionally manual to conserve Actions capacity.
+  # Firmware has its own independent automatic build workflow.
+  workflow_dispatch:
+
+jobs:
+  build-power:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build POWER firmware
+        uses: ./.github/actions/build-power-firmware
+
+      - name: Upload POWER firmware for Windows bundling
+        uses: actions/upload-artifact@v4
+        with:
+          name: ea9-project-power-firmware
+          path: build/ea9-rebuild-power.bin
+
+  build-windows:
+    needs: build-power
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download project POWER firmware
+        uses: actions/download-artifact@v4
+        with:
+          name: ea9-project-power-firmware
+          path: build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install updater dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install PySide6 hidapi pyinstaller pillow
+
+      - name: Validate Python sources and run host tests
+        shell: pwsh
+        env:
+          PYTHONPATH: tools;tools/win_updater;tools/mac_updater
+        run: |
+          python -m py_compile tools/mac_updater/ea9_mac_updater.py tools/mac_updater/ea9_safety.py tools/mac_updater/lens_config_txt.py tools/win_updater/cfgblock.py tools/gen_optical.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tools/mac_updater -p 'test_*.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate Windows app icon
+        shell: pwsh
+        run: |
+          python tools/mac_updater/build_app_icons.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build standalone Windows EXE
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name EA9ReverseEngineeringLaboratory-Windows `
+            --hidden-import hid `
+            --icon tools/mac_updater/assets/e9-lab-logo.ico `
+            --paths tools `
+            --paths tools/win_updater `
+            --paths tools/mac_updater `
+            --add-data "build/ea9-rebuild-power.bin;firmware" `
+            --add-data "tools/win_updater/src/Firmware.cs;win_src" `
+            --add-data "tools/win_updater/changelog.txt;win_docs" `
+            --add-data "tools/win_updater/changelog.zh.txt;win_docs" `
+            --add-data "tools/win_updater/assets/hw_version.jpg;win_assets" `
+            --add-data "tools/mac_updater/assets/e9-lab-logo.svg;assets" `
+            tools/mac_updater/ea9_mac_updater.py
+          if (-not (Test-Path "dist/EA9ReverseEngineeringLaboratory-Windows.exe")) {
+            throw "Windows updater EXE was not produced."
+          }
+          $hash = (Get-FileHash "dist/EA9ReverseEngineeringLaboratory-Windows.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  EA9ReverseEngineeringLaboratory-Windows.exe" | Out-File -Encoding ascii "dist/EA9ReverseEngineeringLaboratory-Windows.exe.sha256"
+          Write-Host "Windows EXE SHA-256: $hash"
+
+      - name: Smoke-test packaged GUI startup
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath "dist/EA9ReverseEngineeringLaboratory-Windows.exe" -PassThru
+          Start-Sleep -Seconds 8
+          $process.Refresh()
+          if ($process.HasExited) {
+            if ($process.ExitCode -ne 0) {
+              throw "Packaged updater exited during startup with code $($process.ExitCode)."
+            }
+            Write-Host "Packaged updater exited normally during smoke test."
+          } else {
+            Stop-Process -Id $process.Id -Force
+            Write-Host "Packaged updater stayed running for the smoke-test window."
+          }
+
+      - name: Upload Windows updater artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EA9-Reverse-Engineering-Laboratory-Windows-x64
+          path: |
+            dist/EA9ReverseEngineeringLaboratory-Windows.exe
+            dist/EA9ReverseEngineeringLaboratory-Windows.exe.sha256
