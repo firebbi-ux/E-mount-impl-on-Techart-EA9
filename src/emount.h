@@ -34,6 +34,9 @@ void em_init(void);
  * takes to shift out. */
 void em_poll(void);
 
+/* Read-only main-loop work check.  Call with interrupts disabled. */
+uint8_t em_has_pending_work(void);
+
 /* Message 0x16 is the body asking the lens to SHUT DOWN, not an autofocus
  * trigger as an earlier reading of this file guessed.  The stock sequence
  * (EA9.md §2.6) is: park, wait for arrival, acknowledge, disable the bus, sync

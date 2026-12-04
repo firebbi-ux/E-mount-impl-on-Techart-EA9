@@ -2313,5 +2313,19 @@ int main(void)
 		} else if (em_ap_reset_due) {
 			aperture_reset();
 		}
+
+		/* Sleep only after all main-loop and emount-owned work has drained.
+		 * Keep PRIMASK set across the check and WFI so an interrupt cannot
+		 * arrive in the gap and leave the core asleep until the next tick. */
+		__disable_irq();
+		if (!g_next_pending && !em_restart_due && !em_ap_reset_due
+		    && !em_focus_pending && !g_abort_pending
+		    && !g_mf_return_due && !em_reset_wanted
+		    && !em_has_pending_work()) {
+			PM->SLEEP.bit.IDLE = 0; /* IDLE0: SysTick and peripheral clocks run */
+			__DSB();
+			__WFI();
+		}
+		__enable_irq();
 	}
 }

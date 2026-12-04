@@ -2463,6 +2463,16 @@ void em_pump_status(void)
 	}
 }
 
+/* True when emount has work that must be serviced by the main loop.  Called
+ * with interrupts masked by the idle check, so the ISR-owned queues and flags
+ * form one consistent snapshot. */
+uint8_t em_has_pending_work(void)
+{
+	return (uint8_t)(g_status_due || g_file_pending ||
+	                 (g_rq_head != g_rq_tail) || g_m10_owed ||
+	                 g_query_n || g_event_n || g_ans_n);
+}
+
 void em_poll(void)
 {
 	/* Re-entrancy: the park handler runs from here and its servo loop pumps
