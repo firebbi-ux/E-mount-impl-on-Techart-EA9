@@ -16,10 +16,18 @@ static void tcc0_sync_all(void)
 	}
 }
 
+/* motor_init() calls motor_attach_pins() before its TCC0 software reset.
+ * Only a fully configured instance may be re-enabled after motor_release(). */
+static uint8_t g_motor_initialized;
+
 /* The stock drive functions re-apply the pin mux on every call, because the
  * release path (0x8e28) takes the pins away from TCC0 entirely.  Same here. */
 void motor_attach_pins(void)
 {
+	if (g_motor_initialized && !TCC0->CTRLA.bit.ENABLE) {
+		TCC0->CTRLA.bit.ENABLE = 1;
+		tcc0_sync_all();
+	}
 	PORT->Group[0].PINCFG[MOTOR_PIN_WO0].reg = PORT_PINCFG_PMUXEN;
 	PORT->Group[0].PINCFG[MOTOR_PIN_WO1].reg = PORT_PINCFG_PMUXEN;
 	PORT->Group[0].PMUX[MOTOR_PIN_WO0 / 2].reg =
@@ -50,6 +58,7 @@ static void pair_b(uint16_t fwd, uint16_t rev)
 
 void motor_init(void)
 {
+	g_motor_initialized = 0;
 	PM->APBCMASK.reg |= PM_APBCMASK_TCC0;
 	GCLK->CLKCTRL.reg = GCLK_CLKCTRL_ID(GCLK_CLKCTRL_ID_TCC0_TCC1_Val)
 	                    | GCLK_CLKCTRL_GEN_GCLK0 | GCLK_CLKCTRL_CLKEN;
@@ -76,20 +85,28 @@ void motor_init(void)
 
 	TCC0->CTRLA.reg |= TCC_CTRLA_ENABLE;
 	tcc0_sync_all();
+	g_motor_initialized = 1;
 }
 
 /* The stock release, 0x8e28: hand all four pins back to the PORT, drive PA19
  * high, and mark the servo disabled. */
 void motor_release(void)
 {
-	pair_a(0, 0);
-	pair_b(0, 0);
+	if (TCC0->CTRLA.bit.ENABLE) {
+		pair_a(0, 0);
+		pair_b(0, 0);
+	}
 
 	PORT->Group[0].PINCFG[MOTOR_PIN_WO0].bit.PMUXEN = 0;
 	PORT->Group[0].PINCFG[MOTOR_PIN_WO1].bit.PMUXEN = 0;
 	PORT->Group[0].PINCFG[MOTOR_PIN_WO2].bit.PMUXEN = 0;
 	PORT->Group[0].PINCFG[MOTOR_PIN_WO3].bit.PMUXEN = 0;
 	PORT->Group[0].OUTSET.reg = (1u << MOTOR_PIN_WO3);   /* PA19 high */
+
+	if (TCC0->CTRLA.bit.ENABLE) {
+		TCC0->CTRLA.bit.ENABLE = 0;
+		tcc0_sync_all();
+	}
 }
 
 void motor_coast(void)

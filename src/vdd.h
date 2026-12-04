@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 void     vdd_init(void);
+void     vdd_set_enabled(uint8_t on);
 uint16_t vdd_read_mv(void);                               /* mean of 8 */
 void     vdd_read_burst(uint16_t *lo, uint16_t *hi, uint16_t ms);  /* min/max */
 

@@ -48,6 +48,11 @@ void clock_init(void)
 	GCLK->GENCTRL.reg = GCLK_GENCTRL_ID(0) | GCLK_GENCTRL_SRC_DFLL48M
 	                    | GCLK_GENCTRL_GENEN;
 	gclk_sync();
+
+	/* These blocks have no users in this firmware.  Keep their APBC
+	 * clocks gated; peripherals that are used enable their own clocks. */
+	PM->APBCMASK.reg &= ~(PM_APBCMASK_DAC | PM_APBCMASK_AC | PM_APBCMASK_TC3
+	                      | PM_APBCMASK_TC4 | PM_APBCMASK_TC5);
 }
 
 /* Route generator 0 to one peripheral channel and turn on its APBC clock. */

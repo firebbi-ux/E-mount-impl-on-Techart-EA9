@@ -50,6 +50,25 @@ void vdd_init(void)
 	}
 
 	(void)vdd_read_mv();           /* the first conversion after enable is junk */
+	vdd_set_enabled(0);
+}
+
+static uint16_t convert(void);
+
+void vdd_set_enabled(uint8_t on)
+{
+	if (on) {
+		if (!ADC->CTRLA.bit.ENABLE) {
+			ADC->CTRLA.bit.ENABLE = 1;
+			while (ADC->STATUS.bit.SYNCBUSY) {
+			}
+			(void)convert();       /* discard the first conversion */
+		}
+	} else if (ADC->CTRLA.bit.ENABLE) {
+		ADC->CTRLA.bit.ENABLE = 0;
+		while (ADC->STATUS.bit.SYNCBUSY) {
+		}
+	}
 }
 
 static uint16_t convert(void)
@@ -67,9 +86,16 @@ uint16_t vdd_read_mv(void)
 	 * full scale is 4.0 V: mV = result * 4000 / 4095. */
 	uint32_t acc = 0;
 	unsigned i;
+	uint8_t was_on = ADC->CTRLA.bit.ENABLE;
 
+	if (!was_on) {
+		vdd_set_enabled(1);
+	}
 	for (i = 0; i < 8; i++) {
 		acc += convert();
+	}
+	if (!was_on) {
+		vdd_set_enabled(0);
 	}
 	return (uint16_t)((acc / 8u) * 4000u / 4095u);
 }
@@ -105,7 +131,16 @@ void vdd_track_reset(void)
 
 void vdd_track_sample(void)
 {
-	uint16_t v = (uint16_t)((uint32_t)convert() * 4000u / 4095u);
+	uint8_t was_on = ADC->CTRLA.bit.ENABLE;
+	uint16_t v;
+
+	if (!was_on) {
+		vdd_set_enabled(1);
+	}
+	v = (uint16_t)((uint32_t)convert() * 4000u / 4095u);
+	if (!was_on) {
+		vdd_set_enabled(0);
+	}
 
 	if (v < g_track_lo) {
 		g_track_lo = v;

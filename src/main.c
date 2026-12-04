@@ -498,6 +498,10 @@ static uint8_t  g_home_trace_n;
  * at boot, so zero is not infinity. */
 static int      g_homed;
 
+/* Last idle report: VD edges delimit body frames; 2 ms fills the gaps. */
+static uint32_t g_last_rep_ms;
+static uint32_t g_last_rep_vd;
+
 /* Set for the length of motor_reset(); a shutdown that arrives meanwhile sets
  * g_rst_cut, which stops it and leaves it unhomed. */
 static uint8_t  g_resetting;
@@ -675,6 +679,7 @@ static uint16_t motor_reset(void)
 	raw_start = abs_encoder_raw();
 	start     = prev = abs_encoder_track();
 	lowest    = start;
+	vdd_set_enabled(1);
 	vdd_track_reset();
 
 	if (!STOCK.dry && !g_rst_cut) {
@@ -756,6 +761,7 @@ static uint16_t motor_reset(void)
 		motor_release();
 	}
 	vdd_track_result(&load_lo, &load_hi);
+	vdd_set_enabled(0);
 
 	/* HARDWARE VERSION 1: no settle.  Version 1 has no margin at infinity
 	 * focus, so the stop must be the MINIMUM position: the lowest reading
@@ -1607,10 +1613,14 @@ static uint8_t focus_run(int32_t want, uint16_t target_u,
 	g_move_dir    = delta >= 0 ? 1 : -1;
 	g_absorb_pending = 0;   /* a takeover belongs to the leg it arrived in */
 	forecast_model(cfg);
+	vdd_set_enabled(1);
 	servo_move_rel(delta, cfg, &r);
+	vdd_set_enabled(0);
 	trace_begin(r.end, want, r.outcome);
 	g_moving      = 0;
 	focus_report();
+	g_last_rep_ms = millis();
+	g_last_rep_vd = em_vd_edges;
 
 	for (i = 0; i < 16; i++) {
 		w[i] = 0;
@@ -2275,6 +2285,8 @@ int main(void)
 		if (g_homed && step == 0) {
 			mf_after_homing();
 			focus_report();
+			g_last_rep_ms = millis();
+			g_last_rep_vd = em_vd_edges;
 			em_set_ready();
 			step = 1;
 		}
@@ -2282,8 +2294,15 @@ int main(void)
 			/* Report first: the body is told where we are on every
 			 * frame, whether or not it ever commands a move. */
 			struct em_focus_cmd cmd;
+			uint32_t now_ms = millis();
+			uint32_t cur_vd = em_vd_edges;
 
-			focus_report();
+			if (cur_vd != g_last_rep_vd
+			    || (uint32_t)(now_ms - g_last_rep_ms) >= 2u) {
+				g_last_rep_vd = cur_vd;
+				g_last_rep_ms = now_ms;
+				focus_report();
+			}
 			focus_answer_queries();
 
 			/* An instruction the retarget hook handed forward
